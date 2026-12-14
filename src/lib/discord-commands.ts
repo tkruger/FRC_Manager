@@ -10,6 +10,7 @@ import {
   type DiscordEmbed, followUpInteraction,
 } from "@/lib/discord";
 import { differenceInCalendarDays } from "date-fns";
+import { after } from "next/server";
 import type { DiscordConfig, DiscordLink } from "@/generated/prisma";
 import { performCurrentStepAction, describeRequestState, type Actor } from "@/lib/workflow/engine";
 import { createOrder } from "@/lib/orders/create";
@@ -367,6 +368,12 @@ export async function handleTaskUpdate(
       blockersNotes:  newStatus === "BLOCKED" ? reason : undefined,
     },
   });
+
+  // Same as blocking it in the app: its assignees and the leads hear about it
+  if (newStatus === "BLOCKED" && task.status !== "BLOCKED") {
+    const actorId = ctx.link!.userId;
+    after(() => import("@/lib/notify/events").then((n) => n.taskBlocked(task.id, actorId)));
+  }
 
   const emojiMap = { done: "✅", start: "🔵", block: "🔴" };
   const labelMap = { done: "marked complete", start: "started", block: "marked as blocked" };

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Renaming a tool group keeps it on the pack list**: **Rename all** on a tool now renames its pack list line too. Before, the line kept the old name, matched no tools, and could never be packed
+- **Pack list progress no longer counts tools twice**: when two lines named the same tool group, every scanned tool counted toward both. The scanned tools are now shared between the lines, each tool shows under one line only, and a tool group can only be added to the list once (change how many it needs instead)
+- **Past packing keeps its checklist**: a finished packing list is now checked against the pack list as it was when it finished, so adding or removing lines later doesn't change it. Removing a line that was ever packed keeps it for past packing instead of deleting it (and its ticks)
+- **Locations show their QR code again**: each location on Tools → Locations has a **QR code** button with the code and a **Download SVG** for making labels
+- **Discord `/task block` tells the team**: blocking a task from Discord now sends the same "Task blocked" notification to its assignees and the Build Leads and Head Mentors as blocking it in the app
 ## 1.25.1 — 2026-11-23
 
 - **About page shows FRC Manager on a phone**: each feature's computer screenshot now has the same page on a phone in front of it, and a new **On your phone** section covers installing it from the home screen, push notifications, scanning tool tags with the camera, and the bottom tabs that fit each role

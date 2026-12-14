@@ -49,11 +49,11 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
   const [error, setError]       = useState<string | null>(null);
   const [isPending, start]      = useTransition();
 
-  const progress = packProgress(items, entries);
+  const progress = useMemo(() => packProgress(items, entries), [items, entries]);
   const pct = progress.needed ? Math.round((progress.packed / progress.needed) * 100) : 0;
 
   // Entries by tool group, ticks by item, and tools packed that aren't on the list
-  const { byGroup, ticks, extras, byLocation } = useMemo(() => {
+  const { byLine, ticks, extras, byLocation } = useMemo(() => {
     const byGroup = new Map<string, Entry[]>();
     const ticks = new Map<string, Entry>();
     for (const e of entries) {
@@ -67,8 +67,20 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
       const k = e.location?.name ?? "";
       byLocation.set(k, [...(byLocation.get(k) ?? []), e]);
     }
-    return { byGroup, ticks, extras, byLocation };
-  }, [entries, items]);
+    // The packed tools under each tool-group line — split between lines for the same group the
+    // same way packProgress counts them, so a tool shows under one line only
+    const byLine = new Map<string, Entry[]>();
+    const used = new Map<string, number>();
+    for (const it of items) {
+      if (!it.toolName) continue;
+      const key = groupKey(it.toolName);
+      const from = used.get(key) ?? 0;
+      const n = progress.perItem.get(it.id) ?? 0;
+      byLine.set(it.id, (byGroup.get(key) ?? []).slice(from, from + n));
+      used.set(key, from + n);
+    }
+    return { byLine, ticks, extras, byLocation };
+  }, [entries, items, progress]);
 
   const itemTitle = (id: string | null) => items.find((i) => i.id === id)?.label ?? "Item";
   const entryLabel = (e: Entry) => (e.tool ? `${e.tool.name}${e.tool.assetTag ? ` ${e.tool.assetTag}` : ""}` : itemTitle(e.itemId));
@@ -226,8 +238,8 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
                 );
               }
 
-              const packed = byGroup.get(groupKey(it.toolName)) ?? [];
-              const packedIds = new Set(packed.map((e) => e.tool!.id));
+              const packed = byLine.get(it.id) ?? [];
+              const packedIds = new Set(entries.filter((e) => e.tool).map((e) => e.tool!.id));
               const unpacked = tools.filter((t) => groupKey(t.name) === groupKey(it.toolName!) && !packedIds.has(t.id));
               return (
                 <li key={it.id} className="px-4 py-3 space-y-2 break-inside-avoid">

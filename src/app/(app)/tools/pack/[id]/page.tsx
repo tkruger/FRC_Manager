@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { canManagePacking } from "@/lib/packing";
+import { canManagePacking, itemsForSession } from "@/lib/packing";
 import { calendarDayKey } from "@/lib/notify/time";
 import { PackSessionClient } from "./PackSessionClient";
 
@@ -29,11 +29,13 @@ export default async function PackSessionPage({ params }: { params: Promise<{ id
   });
   if (!pack) notFound();
 
-  const [items, tools, locations] = await Promise.all([
+  const [allItems, tools, locations] = await Promise.all([
     prisma.packListItem.findMany({ where: { teamId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
     prisma.tool.findMany({ where: { teamId, retired: false }, select: { id: true, name: true, assetTag: true }, orderBy: [{ name: "asc" }, { assetTag: "asc" }] }),
     prisma.toolLocation.findMany({ where: { teamId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
   ]);
+
+  const items = itemsForSession(allItems, pack);
 
   const when = new Date(`${calendarDayKey(pack.competition.startDate)}T12:00:00Z`)
     .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });

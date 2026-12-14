@@ -8,7 +8,7 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { canManagePacking } from "@/lib/packing";
+import { canManagePacking, LIVE_PACK_ITEM } from "@/lib/packing";
 import { resolveScanCode } from "@/lib/scan-code";
 import { plainArgs, plainObject } from "@/lib/action-args";
 
@@ -49,12 +49,24 @@ function cleanItem(input: PackItemInput) {
   return { toolName, label, quantity, notes };
 }
 
+/** A tool group goes on the list once — two lines would both count the same scanned tools */
+async function duplicateGroup(teamId: string, toolName: string | null, exceptId?: string): Promise<string | null> {
+  if (!toolName) return null;
+  const other = await prisma.packListItem.findFirst({
+    where:  { teamId, ...LIVE_PACK_ITEM, toolName: { equals: toolName, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { toolName: true },
+  });
+  return other ? `${other.toolName} is already on the list — change how many it needs instead.` : null;
+}
+
 export async function addPackItemAction(input: PackItemInput): Promise<Result> {
   plainObject(input);
   const me = await manager();
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
   const data = cleanItem(input);
   if (!data.toolName && !data.label) return { success: false, error: "Pick a tool group or name the item." };
+  const dup = await duplicateGroup(me.teamId, data.toolName);
+  if (dup) return { success: false, error: dup };
 
   const last = await prisma.packListItem.aggregate({ where: { teamId: me.teamId }, _max: { sortOrder: true } });
   await prisma.packListItem.create({ data: { ...data, teamId: me.teamId, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
@@ -69,17 +81,32 @@ export async function updatePackItemAction(id: string, input: PackItemInput): Pr
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
   const data = cleanItem(input);
   if (!data.toolName && !data.label) return { success: false, error: "Pick a tool group or name the item." };
-  const { count } = await prisma.packListItem.updateMany({ where: { id, teamId: me.teamId }, data });
+  const dup = await duplicateGroup(me.teamId, data.toolName, id);
+  if (dup) return { success: false, error: dup };
+  const { count } = await prisma.packListItem.updateMany({ where: { id, teamId: me.teamId, ...LIVE_PACK_ITEM }, data });
   if (!count) return { success: false, error: "Item not found." };
   refresh();
   return { success: true };
 }
 
+/**
+ * Take a line off the list. A line that was ever packed is archived instead of deleted, so
+ * past packing still shows it; one that never was is simply deleted.
+ */
 export async function deletePackItemAction(id: string): Promise<Result> {
   plainArgs(id);
   const me = await manager();
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
-  await prisma.packListItem.deleteMany({ where: { id, teamId: me.teamId } });
+  const item = await prisma.packListItem.findFirst({
+    where:  { id, teamId: me.teamId, ...LIVE_PACK_ITEM },
+    select: { id: true, toolName: true, _count: { select: { entries: true } } },
+  });
+  if (!item) return { success: true };
+  // A tool group line has no entries of its own (scanned tools count toward it), so it's kept
+  // whenever any packing has happened since it was added
+  const used = item._count.entries > 0 || (item.toolName !== null && await prisma.packSession.count({ where: { teamId: me.teamId } }) > 0);
+  if (used) await prisma.packListItem.update({ where: { id: item.id }, data: { archivedAt: new Date() } });
+  else await prisma.packListItem.delete({ where: { id: item.id } });
   refresh();
   return { success: true };
 }
@@ -90,7 +117,7 @@ export async function movePackItemAction(id: string, direction: "up" | "down"): 
   const me = await manager();
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
   const items = await prisma.packListItem.findMany({
-    where: { teamId: me.teamId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true },
+    where: { teamId: me.teamId, ...LIVE_PACK_ITEM }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true },
   });
   const i = items.findIndex((x) => x.id === id);
   const j = direction === "up" ? i - 1 : i + 1;
@@ -231,7 +258,7 @@ export async function tickPackItemAction(sessionId: string, itemId: string, pack
   const me = await member();
   if (!me) return { success: false, error: "Not signed in." };
   if (!await openSession(sessionId, me.teamId)) return { success: false, error: "This packing list is finished." };
-  const item = await prisma.packListItem.findFirst({ where: { id: itemId, teamId: me.teamId }, select: { id: true } });
+  const item = await prisma.packListItem.findFirst({ where: { id: itemId, teamId: me.teamId, ...LIVE_PACK_ITEM }, select: { id: true } });
   if (!item) return { success: false, error: "Item not found." };
 
   if (packed) {

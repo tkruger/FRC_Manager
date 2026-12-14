@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { canManagePacking, packProgress } from "@/lib/packing";
+import { canManagePacking, itemsForSession, packProgress } from "@/lib/packing";
 import { toolGroups } from "../tool-helpers";
 import { calendarDayKey, localParts, FALLBACK_TIMEZONE } from "@/lib/notify/time";
 import { PackListEditor } from "./PackListEditor";
@@ -20,7 +20,7 @@ export default async function PackListPage() {
   const teamId = session.user.teamId;
   const manager = canManagePacking(session.user.roles);
 
-  const [team, items, tools, competitions, sessions] = await Promise.all([
+  const [team, allItems, tools, competitions, sessions] = await Promise.all([
     prisma.team.findUnique({ where: { id: teamId }, select: { timezone: true } }),
     prisma.packListItem.findMany({ where: { teamId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
     prisma.tool.findMany({ where: { teamId, retired: false }, select: { name: true } }),
@@ -41,6 +41,8 @@ export default async function PackListPage() {
     }),
   ]);
 
+  // The list as it is now; past packing is scored against the list as it was when it finished
+  const items = allItems.filter((i) => !i.archivedAt);
   const today = localParts(new Date(), team?.timezone ?? FALLBACK_TIMEZONE).dateKey;
   const groups = toolGroups(tools);
   const open = sessions.filter((s) => !s.finishedAt);
@@ -48,7 +50,7 @@ export default async function PackListPage() {
   const openByComp = new Map(open.map((s) => [s.competitionId, s.id]));
 
   function row(s: (typeof sessions)[number]) {
-    const p = packProgress(items, s.entries);
+    const p = packProgress(itemsForSession(allItems, s), s.entries);
     return (
       <li key={s.id}>
         <Link href={`/tools/pack/${s.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-(--color-row-hover-link)">

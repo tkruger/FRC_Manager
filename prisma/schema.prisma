@@ -494,6 +494,8 @@ model PackListItem {
   notes     String?
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
+  /// Taken off the list. Kept (not deleted) so past packing still shows what it was checked against
+  archivedAt DateTime?
 
   entries PackEntry[]
 }

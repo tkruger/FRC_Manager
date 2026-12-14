@@ -39,7 +39,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
       orderBy: { startedAt: "asc" },
       select:  { id: true, competition: { select: { name: true } }, entries: { select: { itemId: true, tool: { select: { name: true } } } } },
     }),
-    prisma.packListItem.findMany({ where: { teamId: session.user.teamId }, select: { id: true, toolName: true, quantity: true } }),
+    prisma.packListItem.findMany({ where: { teamId: session.user.teamId, archivedAt: null }, select: { id: true, toolName: true, quantity: true } }),
   ]);
 
   const now = new Date();

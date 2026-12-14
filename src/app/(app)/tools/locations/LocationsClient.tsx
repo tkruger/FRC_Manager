@@ -1,14 +1,43 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import QRCode from "react-qr-code";
 import { Button } from "@/components/ui/button";
 import { createLocationAction, renameLocationAction, deleteLocationAction } from "@/app/actions/tool-locations";
 
 interface Location { id: string; name: string; code: string; tools: number }
 
+/** A location’s QR code (what its label holds), with a download for making labels */
+function LocationCode({ location }: { location: Location }) {
+  const svgId = `loc-qr-${location.id}`;
+  function downloadSvg() {
+    const svg = document.getElementById(svgId)?.outerHTML;
+    if (!svg) return;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `location-${location.code}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <div className="flex w-full flex-wrap items-center gap-4 rounded-md bg-(--color-surface-overlay) p-3">
+      <div className="rounded-lg bg-white p-2.5">
+        <QRCode id={svgId} value={location.code} size={112} level="M" />
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm text-(--color-text-primary)"><span className="font-mono">{location.code}</span> · {location.name}</p>
+        <p className="text-small text-(--color-text-secondary)">Scan a tool, then this code, to put the tool here.</p>
+        <Button size="sm" variant="outline" onClick={downloadSvg}>Download SVG</Button>
+      </div>
+    </div>
+  );
+}
+
 export function LocationsClient({ locations, canEdit }: { locations: Location[]; canEdit: boolean }) {
   const [name, setName]       = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [showCode, setShowCode] = useState<string | null>(null);
   const [error, setError]     = useState<string | null>(null);
   const [isPending, start]    = useTransition();
 
@@ -80,9 +109,13 @@ export function LocationsClient({ locations, canEdit }: { locations: Location[];
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="outline" aria-expanded={showCode === l.id} onClick={() => setShowCode((c) => (c === l.id ? null : l.id))}>
+                      {showCode === l.id ? "Hide QR code" : "QR code"}
+                    </Button>
                     {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing({ id: l.id, name: l.name })}>Rename</Button>}
                     {canEdit && <Button size="sm" variant="dangerOutline" onClick={() => remove(l)}>Delete</Button>}
                   </div>
+                  {showCode === l.id && <LocationCode location={l} />}
                 </>
               )}
             </li>

@@ -189,6 +189,13 @@ export async function updateToolAction(
       data:  { name: d.name },
     });
     renamed = res.count + 1;
+    // Pack list lines name the group too — keep them on it (archived ones as well, so past
+    // packing still matches its tools)
+    await prisma.packListItem.updateMany({
+      where: { teamId, toolName: { equals: existing.name.trim(), mode: "insensitive" } },
+      data:  { toolName: d.name.trim() },
+    });
+    revalidatePath("/tools/pack", "layout");
   }
 
   revalidatePath("/tools");
