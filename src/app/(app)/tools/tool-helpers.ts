@@ -1,6 +1,7 @@
 // Shared by the tools list, the group page and the tool window.
 
 import { UNAVAILABLE_CONDITIONS } from "@/lib/tools/folders";
+import { locationHref } from "@/lib/locations";
 
 /** One physical tool (a unit) with what it shows from its group */
 export interface ToolRow {
@@ -17,7 +18,12 @@ export interface ToolRow {
   model: string | null;
   serialNumber: string | null;
   assetTag: string | null;
+  /** Where it lives: the location's full name (Red toolbox › Drawer 2), or typed text */
   homeLocation: string | null;
+  /** The location it lives in, when it's one of the team's */
+  homeLocationId: string | null;
+  /** That location's page (a drawer: its toolbox's page at the drawer) */
+  homeHref: string | null;
   condition: string;
   /** Certification and maintenance come from the group */
   requiresCertification: boolean;
@@ -43,9 +49,11 @@ export interface ToolWithGroup {
   serialNumber: string | null;
   assetTag: string | null;
   homeLocation: string | null;
+  homeLocationId: string | null;
   condition: string;
   notes: string | null;
   image: string | null;
+  home: { id: string; travels: boolean; parent: { id: string; travels: boolean } | null } | null;
   group: {
     id: string; name: string; toolType: string; image: string | null;
     requiresCertification: boolean; certificationName: string | null;
@@ -61,12 +69,19 @@ export function toolRow(t: ToolWithGroup): ToolRow {
     id: t.id, groupId: t.groupId, name: t.group.name, toolType: t.group.toolType,
     subcategoryId: t.group.subcategory?.id ?? null, subcategoryName: t.group.subcategory?.name ?? null,
     space: t.space, manufacturer: t.manufacturer, model: t.model, serialNumber: t.serialNumber,
-    assetTag: t.assetTag, homeLocation: t.homeLocation, condition: t.condition,
+    assetTag: t.assetTag, homeLocation: t.homeLocation, homeLocationId: t.homeLocationId, homeHref: homeHref(t.home),
+    condition: t.condition,
     requiresCertification: t.group.requiresCertification, certificationName: t.group.certificationName,
     maintenanceIntervalDays: t.group.maintenanceIntervalDays, replacementCost: t.group.replacementCost,
     notes: t.notes, image: t.image ?? t.group.image, ownImage: !!t.image,
     checkout: c ? { id: c.id, userId: c.userId, userName: c.user.name, expectedReturn: c.expectedReturn.toISOString() } : null,
   };
+}
+
+/** A tool's home location page: a drawer opens on its toolbox's page, at the drawer */
+export function homeHref(home: { id: string; travels: boolean; parent: { id: string; travels: boolean } | null } | null | undefined) {
+  if (!home) return null;
+  return locationHref(home.parent ?? home, home.id);
 }
 
 export const CONDITION_BADGE: Record<string, "success" | "warning" | "danger" | "neutral"> = {

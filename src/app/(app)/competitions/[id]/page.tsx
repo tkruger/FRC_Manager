@@ -12,6 +12,9 @@ import { AutoRefresh } from "@/components/competitions/AutoRefresh";
 import { EventExplainer, FollowAlong } from "@/components/competitions/parts";
 import { EventDetails } from "@/components/competitions/EventDetails";
 import { SnoozeAlerts } from "@/components/competitions/SnoozeAlerts";
+import { canManagePacking } from "@/lib/packing";
+import { openPackingSessions } from "@/lib/packing-server";
+import { PackingBanner } from "../../packing/PackingBanner";
 
 const DAY = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -40,6 +43,9 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
   const tz = isValidTimezone(live?.event?.timezone) ? live!.event!.timezone! : teamTz;
   const year = comp.season.year;
   const isHeadMentor = session.user.roles.includes("HEAD_MENTOR" as never);
+  // Packing for this event: a banner while it's going; managers can start it before the event
+  const packing = (await openPackingSessions(prisma, session.user.teamId)).filter((p) => p.competitionId === comp.id);
+  const canStartPacking = !packing.length && when !== "after" && canManagePacking(session.user.roles);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -53,8 +59,13 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
           {(live?.event?.location_name || comp.location) && ` · ${[live?.event?.location_name, comp.location].filter(Boolean).join(", ")}`}
           {when === "live" && <span className="ml-2 rounded-full bg-(--color-danger) px-2 py-0.5 text-xs font-bold uppercase text-white">Live</span>}
         </span>}
-        items={[{ kind: "share", place: "secondary", label: "Share", path: `/competitions/${comp.id}`, title: comp.name }]}
+        items={[
+          { kind: "share", place: "secondary", label: "Share", path: `/competitions/${comp.id}`, title: comp.name },
+          canStartPacking && { kind: "link", place: "menu", label: "Start packing", href: `/packing?for=${comp.id}` },
+        ]}
       />
+
+      <PackingBanner sessions={packing} />
 
       {!comp.tbaEventKey && (
         <div className="card border-l-4 border-l-(--color-warning) text-sm">

@@ -9,6 +9,7 @@ import type { ToolSpace, ToolCondition } from "@/generated/prisma";
 import { plainArgs } from "@/lib/action-args";
 import { allocateToolTags } from "@/lib/tool-tags";
 import { canEditTools, cleanGroupName, MAX_UNITS, TOOL_CONDITIONS, TOOL_TYPE_VALUES, UNAVAILABLE_CONDITIONS } from "@/lib/tools/folders";
+import { resolveHomeText } from "@/lib/locations-server";
 import { findGroupByName, findOrCreateGroup, GROUP_COPIED_SELECT, refreshArchived, unitCopies } from "@/lib/tools/groups";
 
 // Every physical tool is its own record (a unit) in a tool group: "two drills" = two Tool rows in
@@ -74,6 +75,8 @@ async function validSubcategory(teamId: string, toolType: string, id: string | u
 
 function refreshTools(...paths: string[]) {
   revalidatePath("/tools", "layout");
+  // Where tools live and what they're called show on the Packing tab too
+  revalidatePath("/packing", "layout");
   for (const p of paths) revalidatePath(p);
 }
 
@@ -152,11 +155,13 @@ export async function createToolAction(
     else if (imageUrl !== group.image) unitImage = imageUrl;
   }
 
+  // A home that names a location (Shelf A, Red toolbox › Drawer 2) links to it
+  const home = await resolveHomeText(prisma, teamId, u.homeLocation);
   await prisma.tool.createMany({
     data: tags.map((assetTag) => ({
       teamId, groupId: groupId!, ...unitCopies(group),
       manufacturer: u.manufacturer, model: u.model, serialNumber: u.serialNumber, assetTag,
-      homeLocation: u.homeLocation, space: u.space as ToolSpace, condition: u.condition as ToolCondition,
+      ...home, space: u.space as ToolSpace, condition: u.condition as ToolCondition,
       notes: u.notes, image: unitImage,
     })),
   });
@@ -220,11 +225,12 @@ export async function updateToolAction(
     return { success: false, error: `Asset tag "${assetTag}" is already used by another tool.` };
   }
 
+  const home = await resolveHomeText(prisma, teamId, d.homeLocation);
   await prisma.tool.update({
     where: { id: toolId, teamId },
     data: {
       manufacturer: d.manufacturer ?? null, model: d.model ?? null, serialNumber: d.serialNumber ?? null, assetTag,
-      homeLocation: d.homeLocation ?? null, space: d.space as ToolSpace, condition: d.condition as ToolCondition,
+      ...home, space: d.space as ToolSpace, condition: d.condition as ToolCondition,
       notes: d.notes ?? null,
     },
   });

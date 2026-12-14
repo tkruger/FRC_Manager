@@ -14,6 +14,7 @@ import { ToolQrButton } from "../../[id]/BarcodePanel";
 import { RetireToolButton } from "../../[id]/RetireToolButton";
 import { conditionLabel, shortDate, spaceLabel } from "../../[id]/unit-labels";
 import { CONDITION_BADGE, isAvailable, type ToolRow } from "../../tool-helpers";
+import { HomeLink } from "../../[id]/HomeLink";
 
 interface Shared {
   groupName: string;
@@ -66,7 +67,7 @@ function UnitCard({ tool, groupName, currentUserId, canEdit, hasCert, certificat
       <dl className="space-y-0.5 text-small">
         <div className="flex gap-1.5">
           <dt className="sr-only">Home location</dt>
-          <dd className="min-w-0 break-words text-(--color-text-primary)">{tool.homeLocation ?? <span className="text-(--color-text-secondary)">No home location</span>}</dd>
+          <dd className="min-w-0 break-words text-(--color-text-primary)"><HomeLink tool={tool} className="hover:text-(--color-primary) hover:underline" empty={<span className="text-(--color-text-secondary)">No home location</span>} /></dd>
         </div>
         <div className="flex gap-1.5 text-(--color-text-secondary)">
           <dt className="sr-only">Space</dt>

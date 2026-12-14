@@ -70,7 +70,8 @@ const ON_THE_PHONE = [
 
 /** Everything else, briefly */
 const MORE = [
-  { icon: "🧰", title: "Tools", body: "Every tool tagged and scannable. Check out, check in, locations and competition pack lists." },
+  { icon: "🧰", title: "Tools", body: "Every tool tagged and scannable. Check out, check in, and where each one lives — down to the toolbox drawer." },
+  { icon: "🧳", title: "Packing", body: "Toolboxes, totes and part boxes for competitions. Scan or tick everything in, drawer by drawer." },
   { icon: "📦", title: "Inventory", body: "Stock levels, low-stock alerts and an order queue that turns into a purchase." },
   { icon: "🏆", title: "Competitions", body: "Match schedules, “now queuing” alerts, results and awards from The Blue Alliance and Nexus." },
   { icon: "🛡️", title: "Safety", body: "Incident reports that reach the safety captain right away, and certifications with expiry reminders." },

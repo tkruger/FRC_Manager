@@ -16,6 +16,8 @@ import { ToolDialog, type ToolTab } from "./ToolDialog";
 import { CheckinButton } from "./CheckinButton";
 import { CONDITION_BADGE, isAvailable, type GroupOption, type SubcategoryOption, type ToolRow } from "./tool-helpers";
 import { conditionLabel } from "./[id]/unit-labels";
+import { HomeLink } from "./[id]/HomeLink";
+import { PATH_SEP } from "@/lib/locations";
 
 interface Props {
   /** The tools on this tab (units in use) */
@@ -47,6 +49,13 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { m
 /** "Cordless drill · TOOL-0003" */
 const unitLabel = (t: ToolRow) => (t.assetTag ? `${t.name} · ${t.assetTag}` : t.name);
 const byTag = (a: ToolRow, b: ToolRow) => (a.assetTag ?? "").localeCompare(b.assetTag ?? "", undefined, { numeric: true });
+
+/** The location filter: a place matches the tools in it and in its drawers or sections */
+const inPlace = (home: string | null, place: string) => {
+  const h = home?.trim().toLowerCase();
+  const p = place.toLowerCase();
+  return !!h && (h === p || h.startsWith(p + PATH_SEP.toLowerCase()));
+};
 
 /** Search: group name, asset tag, serial number, location, sub-category */
 const matches = (t: ToolRow, q: string) =>
@@ -226,12 +235,14 @@ function ToolFolders({ tools, subcategories, groupImages, canSort, initialClosed
   });
   const { dragging, mouseDrag, dragSource, touchSource } = tree;
 
-  const locations = [...new Set(tools.map((t) => t.homeLocation?.trim()).filter((v): v is string => !!v))]
+  // Every place tools live, plus each toolbox (or tote) on its own: "Red toolbox" lists its drawers' tools too
+  const homes = tools.map((t) => t.homeLocation?.trim()).filter((v): v is string => !!v);
+  const locations = [...new Set([...homes, ...homes.filter((h) => h.includes(PATH_SEP)).map((h) => h.split(PATH_SEP)[0])])]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
   const hasUnplaced = tools.some((t) => !t.homeLocation?.trim());
   const passes = (t: ToolRow) =>
     (!q || matches(t, q)) &&
-    (!location || (location === NO_LOCATION ? !t.homeLocation?.trim() : t.homeLocation?.trim() === location)) &&
+    (!location || (location === NO_LOCATION ? !t.homeLocation?.trim() : inPlace(t.homeLocation, location))) &&
     (!status || (status === "available" ? isAvailable(t) : status === "out" ? !!t.checkout : NEEDS_ATTENTION.includes(t.condition)));
 
   // Tool groups, each with its tools by asset tag. A group shows when any of its tools match.
@@ -296,7 +307,7 @@ function ToolFolders({ tools, subcategories, groupImages, canSort, initialClosed
         </div>
       </Td>
       <Td><Badge variant={CONDITION_BADGE[t.condition] ?? "neutral"}>{conditionText(t.condition)}</Badge></Td>
-      <Td className="whitespace-normal">{t.homeLocation ?? "—"}</Td>
+      <Td className="whitespace-normal"><HomeLink tool={t} className="hover:text-(--color-primary) hover:underline" /></Td>
       <Td className="whitespace-normal">{t.checkout ? <CheckoutNote tool={t} ctx={ctx} /> : <span className="text-(--color-text-secondary)">—</span>}</Td>
       <Td><div className="flex justify-end gap-1.5"><UnitAction tool={t} ctx={ctx} /></div></Td>
     </tr>

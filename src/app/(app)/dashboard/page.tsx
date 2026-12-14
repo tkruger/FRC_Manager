@@ -18,6 +18,8 @@ import { ShiftAskCard, type ShiftAsk } from "@/components/volunteers/ShiftAskCar
 import { dueBefore } from "@/lib/projects-server";
 import { HEALTH_CONFIG } from "@/lib/projects";
 import { HealthDot } from "@/components/projects/Health";
+import { openPackingSessions } from "@/lib/packing-server";
+import { PackingBanner } from "../packing/PackingBanner";
 
 const MODULES = [
   { title: "Volunteers",    href: "/volunteers",      desc: "Sign up to help at meetings", color: "#DB2777",          icon: "🙋" },
@@ -108,6 +110,9 @@ export default async function DashboardPage() {
 
   // Budget at a glance: goal, raised, spent (null until a budget is set up)
   const budget = activeSeason ? await seasonBudgetChart(activeSeason.id) : null;
+
+  // Packing for a competition going on now: anyone can help
+  const packing = session?.user?.teamId ? await openPackingSessions(prisma, session.user.teamId) : [];
 
   // Who's looking: the tiles are ordered for parents, students and mentors
   const roles = session?.user?.roles ?? [];
@@ -306,6 +311,9 @@ export default async function DashboardPage() {
           <span className="text-sm font-medium text-(--color-secondary)">Event page →</span>
         </Link>
       )}
+
+      {/* Packing for a competition */}
+      <PackingBanner sessions={packing} />
 
       {/* Season summary — the tiles that matter most to whoever's looking come first */}
       {activeSeason && (

@@ -29,19 +29,32 @@ interface ScannedTool {
   certificationName: string | null;
   assetTag: string | null;
   condition: string;
+  /** Where it lives: the location's full name (Red toolbox › Drawer 2), or typed text */
   homeLocation: string | null;
+  /** That location's page, when it's one of the team's */
+  homeHref: string | null;
   /** One physical tool: free to check out or not */
   available: boolean;
   checkouts: { id: string; user: { name: string } }[];
 }
 
+interface ScannedGroup { id: string; name: string; folder: string; tools: { id: string; assetTag: string | null }[] }
+
 interface ScannedLocation {
   kind: "location";
   id: string;
+  /** In full: Red toolbox › Drawer 2 */
   name: string;
   code: string;
-  /** The tools that live here, by tool group */
-  groups: { id: string; name: string; folder: string; tools: { id: string; assetTag: string | null }[] }[];
+  /** Toolbox, Drawer, Shelf… */
+  kindLabel: string;
+  /** It (or the toolbox it's in) goes to competitions */
+  travels: boolean;
+  /** Its page (a drawer: its toolbox's page, at the drawer) */
+  href: string;
+  /** The tools that live here, by tool group: the place itself (name null), then each of its
+   *  drawers or sections in order */
+  sections: { id: string; name: string | null; code: string; groups: ScannedGroup[] }[];
 }
 
 /** Inventory stock (INV-0001): opens the item */
@@ -114,7 +127,15 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
   async function putAwayScan(loc: ScannedLocation, code: string) {
     const data = await lookup(code);
     if ("error" in data) { setPutAwayLog((l) => [{ text: data.error, ok: false }, ...l]); return; }
-    if (data.kind !== "tool") { setPutAwayLog((l) => [{ text: `${data.name} is a location — scan tools to put in ${loc.name}.`, ok: false }, ...l]); return; }
+    // Another location: keep going, putting tools there instead
+    if (data.kind === "location") {
+      if (data.id !== loc.id) {
+        setMode({ kind: "putAway", location: data });
+        setPutAwayLog((l) => [{ text: `Now putting tools in ${data.name}.`, ok: true }, ...l]);
+      }
+      return;
+    }
+    if (data.kind !== "tool") { setPutAwayLog((l) => [{ text: `${data.name} is inventory — scan tools to put in ${loc.name}.`, ok: false }, ...l]); return; }
     const res = await moveToolToLocationAction(data.id, loc.id);
     setPutAwayLog((l) => [{ text: res.success ? res.message ?? "Moved." : res.error, ok: res.success }, ...l]);
   }
@@ -181,12 +202,13 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
       <div className="space-y-4">
         <div className="card">
           <p className="text-small text-(--color-text-secondary)">Putting tools in</p>
-          <p className="text-h3 text-(--color-text-primary)">{mode.location.name}</p>
+          <p className="text-h3 break-words text-(--color-text-primary)">{mode.location.name}</p>
           <p className="text-mono text-small text-(--color-text-secondary)">{mode.location.code}</p>
+          <p className="mt-1 text-small text-(--color-text-secondary)">Scan each tool. Scan another location&apos;s code to put tools there instead.</p>
         </div>
         <BarcodeScanner continuous onScan={handleScan} onClose={reset} closeLabel="Done" />
         {putAwayLog.length > 0 && (
-          <ul className="card space-y-1.5">
+          <ul className="card space-y-1.5" aria-live="polite">
             {putAwayLog.map((l, i) => (
               <li key={i} className={`text-sm ${l.ok ? "text-(--color-success)" : "text-(--color-danger)"}`}>{l.ok ? "✓ " : ""}{l.text}</li>
             ))}
@@ -235,33 +257,42 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
 
   // ── Location found ───────────────────────────────────────────────────────
   if (location) {
+    const drawers = location.sections.some((sec) => sec.name);
+    const total = location.sections.reduce((n, sec) => n + sec.groups.reduce((m, g) => m + g.tools.length, 0), 0);
     return (
       <div className="space-y-4">
         <div className="card space-y-3">
           <div>
-            <p className="text-small text-(--color-text-secondary)">Location</p>
-            <p className="text-h3 text-(--color-text-primary)">{location.name}</p>
+            <p className="flex flex-wrap items-center gap-2 text-small text-(--color-text-secondary)">
+              {location.kindLabel}
+              {location.travels && <Badge variant="info">Travels</Badge>}
+            </p>
+            <p className="text-h3 break-words text-(--color-text-primary)">{location.name}</p>
             <p className="text-mono text-small text-(--color-text-secondary)">{location.code}</p>
+            <Link href={location.href} className="mt-1 inline-block text-small text-(--color-secondary) hover:underline">
+              Open its page →
+            </Link>
           </div>
-          {location.groups.length > 0 ? (
-            <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
-              {location.groups.map((g) => (
-                <li key={g.id} className="py-2 space-y-1">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <Link href={`/tools/groups/${g.id}`} className="min-w-0 truncate text-sm font-medium text-(--color-text-primary) hover:text-(--color-primary)">
-                      {g.name}
-                    </Link>
-                    <span className="shrink-0 text-small text-(--color-text-secondary)">{unitCount(g.tools.length)}</span>
-                  </div>
-                  <p className="text-small text-(--color-text-secondary)">
-                    {g.folder}
-                    {g.tools.some((t) => t.assetTag) && <> · <span className="font-mono text-xs">{g.tools.map((t) => t.assetTag ?? "no tag").join(", ")}</span></>}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
+          {total === 0 ? (
             <p className="text-small text-(--color-text-secondary)">No tools live here yet.</p>
+          ) : (
+            <div className="space-y-3 border-t border-(--color-border) pt-3">
+              {location.sections.map((sec) => (
+                <section key={sec.id} aria-label={sec.name ?? location.name} className="space-y-1">
+                  {drawers && (
+                    <h3 className="flex items-baseline justify-between gap-3 text-sm font-semibold text-(--color-text-primary)">
+                      <span className="min-w-0 break-words">{sec.name ?? `In the ${location.kindLabel.toLowerCase()}`}</span>
+                      <span className="shrink-0 font-mono text-xs font-normal text-(--color-text-secondary)">{sec.code}</span>
+                    </h3>
+                  )}
+                  {sec.groups.length === 0 ? (
+                    <p className="text-small text-(--color-text-secondary)">Empty</p>
+                  ) : (
+                    <ScannedGroups groups={sec.groups} />
+                  )}
+                </section>
+              ))}
+            </div>
           )}
         </div>
         <Button className="w-full" onClick={() => { setPutAwayLog([]); setMode({ kind: "putAway", location }); }}>
@@ -286,7 +317,13 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
               <p className="text-small text-(--color-text-secondary)">{[tool.folder, tool.subcategory].filter(Boolean).join(" › ")}</p>
               <p className="text-h3 text-(--color-text-primary)"><Link href={`/tools/groups/${tool.groupId}`} className="hover:text-(--color-primary)">{tool.name}</Link></p>
               {tool.assetTag && <p className="text-mono text-(--color-text-secondary)">{tool.assetTag}</p>}
-              {tool.homeLocation && <p className="text-small text-(--color-text-secondary)">Lives in {tool.homeLocation}</p>}
+              {tool.homeLocation && (
+                <p className="break-words text-small text-(--color-text-secondary)">
+                  Lives in {tool.homeHref
+                    ? <Link href={tool.homeHref} className="text-(--color-secondary) hover:underline">{tool.homeLocation}</Link>
+                    : tool.homeLocation}
+                </p>
+              )}
             </div>
             <Badge variant={tool.available ? "success" : "danger"}>
               {tool.available ? "Available" : tool.checkouts.length ? "Checked out" : "Unavailable"}
@@ -399,4 +436,26 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
   }
 
   return null;
+}
+
+/** Tool groups that live in one place, each with its tools' tags */
+function ScannedGroups({ groups }: { groups: ScannedGroup[] }) {
+  return (
+    <ul className="divide-y divide-(--color-border)">
+      {groups.map((g) => (
+        <li key={g.id} className="py-2 space-y-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <Link href={`/tools/groups/${g.id}`} className="min-w-0 truncate text-sm font-medium text-(--color-text-primary) hover:text-(--color-primary)">
+              {g.name}
+            </Link>
+            <span className="shrink-0 text-small text-(--color-text-secondary)">{unitCount(g.tools.length)}</span>
+          </div>
+          <p className="break-words text-small text-(--color-text-secondary)">
+            {g.folder}
+            {g.tools.some((t) => t.assetTag) && <> · <span className="font-mono text-xs">{g.tools.map((t) => t.assetTag ?? "no tag").join(", ")}</span></>}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
 }

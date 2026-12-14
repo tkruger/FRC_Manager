@@ -105,7 +105,7 @@ export async function updateToolGroupAction(
     },
   });
   await syncGroupCopies(prisma, groupId);
-  revalidatePath("/tools/pack", "layout");
+  revalidatePath("/packing", "layout");
   refresh(groupId);
   return { success: true };
 }
@@ -157,7 +157,7 @@ export async function addToolUnitsAction(groupId: string, count: number = 1): Pr
   const like = await prisma.tool.findFirst({
     where:   { groupId, retired: false },
     orderBy: { createdAt: "desc" },
-    select:  { manufacturer: true, model: true, space: true, homeLocation: true },
+    select:  { manufacturer: true, model: true, space: true, homeLocation: true, homeLocationId: true },
   });
   const tags = await allocateToolTags(prisma, teamId, n);
   const created = await prisma.$transaction(tags.map((assetTag) => prisma.tool.create({
@@ -187,15 +187,15 @@ export async function mergeToolGroupsAction(fromId: string, intoId: string): Pro
 
   await prisma.$transaction(async (tx) => {
     await tx.tool.updateMany({ where: { groupId: from.id }, data: { groupId: into.id } });
-    // Both on the pack list: one line for the merged group, needing both amounts (the other line is
-    // archived, so past packing still shows it)
-    const [fromLine, intoLine] = await Promise.all([
-      tx.packListItem.findFirst({ where: { toolGroupId: from.id, archivedAt: null }, orderBy: { sortOrder: "asc" }, select: { id: true, quantity: true } }),
-      tx.packListItem.findFirst({ where: { toolGroupId: into.id, archivedAt: null }, orderBy: { sortOrder: "asc" }, select: { id: true, quantity: true } }),
-    ]);
-    if (fromLine && intoLine) {
-      await tx.packListItem.update({ where: { id: intoLine.id }, data: { quantity: Math.min(99, intoLine.quantity + fromLine.quantity) } });
-      await tx.packListItem.update({ where: { id: fromLine.id }, data: { archivedAt: new Date() } });
+    // Pack list lines, container by container: where both groups are planned for the same place,
+    // one line needs both amounts (the other is archived, so past packing still shows it)
+    const fromLines = await tx.packListItem.findMany({ where: { toolGroupId: from.id, archivedAt: null }, select: { id: true, quantity: true, locationId: true } });
+    for (const fl of fromLines) {
+      const same = await tx.packListItem.findFirst({ where: { toolGroupId: into.id, archivedAt: null, locationId: fl.locationId }, select: { id: true, quantity: true } });
+      if (same) {
+        await tx.packListItem.update({ where: { id: same.id }, data: { quantity: Math.min(99, same.quantity + fl.quantity) } });
+        await tx.packListItem.update({ where: { id: fl.id }, data: { archivedAt: new Date() } });
+      }
     }
     await tx.packListItem.updateMany({ where: { toolGroupId: from.id }, data: { toolGroupId: into.id } });
     await tx.purchaseLineItem.updateMany({ where: { toolGroupId: from.id }, data: { toolGroupId: into.id } });
@@ -213,7 +213,7 @@ export async function mergeToolGroupsAction(fromId: string, intoId: string): Pro
   });
   // The removed group's photo, if the kept one has its own
   if (from.image && into.image && from.image !== into.image) await deletePhotoQuietly(from.image);
-  revalidatePath("/tools/pack", "layout");
+  revalidatePath("/packing", "layout");
   revalidatePath(`/tools/groups/${from.id}`);
   refresh(into.id);
   return { success: true };

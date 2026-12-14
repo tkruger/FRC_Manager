@@ -36,7 +36,7 @@ const ALLOWED_BEFORE_APPROVAL = new Set([...ALLOWED, "Team", "InventorySubcatego
 
 /** Single fields they may change on otherwise read-only models: scanning a tool into a location */
 const ALLOWED_FIELDS: Record<string, string[]> = {
-  Tool: ["homeLocation"],
+  Tool: ["homeLocation", "homeLocationId"],
 };
 
 function onlyAllowedFields(model: string, operation: string, args: unknown): boolean {

@@ -2,11 +2,14 @@
 // (INV-0001). Server-only.
 
 import { prisma } from "@/lib/prisma";
+import { locationPath } from "@/lib/locations";
 
 export type ScannedCode =
   /** name: the tool's group (Cordless drill) */
   | { kind: "tool"; tool: { id: string; name: string; assetTag: string | null; groupId: string } }
-  | { kind: "location"; location: { id: string; name: string; code: string } }
+  /** name: its full name (Red toolbox › Drawer 2); containerId: the top-level place it's in (itself
+   *  when it is one), travels: whether that place goes to competitions */
+  | { kind: "location"; location: { id: string; name: string; code: string; kind: string; containerId: string; travels: boolean } }
   | { kind: "inventory"; item: { id: string; name: string; stockTag: string | null } }
   | { kind: "unknown" };
 
@@ -22,9 +25,17 @@ export async function resolveScanCode(teamId: string, raw: string): Promise<Scan
 
   const location = await prisma.toolLocation.findFirst({
     where:  { teamId, OR: [{ code: { equals: code, mode: "insensitive" } }, { id: code }] },
-    select: { id: true, name: true, code: true },
+    select: { id: true, name: true, code: true, kind: true, travels: true, parent: { select: { id: true, name: true, travels: true } } },
   });
-  if (location) return { kind: "location", location };
+  if (location) {
+    return {
+      kind: "location",
+      location: {
+        id: location.id, name: locationPath(location), code: location.code, kind: location.kind,
+        containerId: location.parent?.id ?? location.id, travels: location.parent?.travels ?? location.travels,
+      },
+    };
+  }
 
   const item = await prisma.baseInventoryItem.findFirst({
     where:  { season: { teamId }, OR: [{ stockTag: { equals: code, mode: "insensitive" } }, { id: code }] },

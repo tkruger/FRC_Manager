@@ -6,11 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { startPackingAction } from "@/app/actions/packing";
 
-interface Competition { id: string; label: string; openSessionId: string | null; upcoming: boolean }
+export interface StartCompetition { id: string; label: string; openSessionId: string | null; upcoming: boolean }
 
-export function StartPacking({ competitions, disabled }: { competitions: Competition[]; disabled: boolean }) {
+/** Managers: pick an event and start packing for it (or open the packing already going for it) */
+export function StartPacking({ competitions, disabled, initialId }: {
+  competitions: StartCompetition[];
+  /** Nothing is planned yet */
+  disabled: boolean;
+  /** Start with this event picked (from its competition page) */
+  initialId?: string | null;
+}) {
   const router = useRouter();
-  const first = competitions.find((c) => c.upcoming) ?? competitions[0];
+  const first = competitions.find((c) => c.id === initialId) ?? competitions.find((c) => c.upcoming) ?? competitions[0];
   const [compId, setCompId] = useState(first?.id ?? "");
   const [error, setError]   = useState<string | null>(null);
   const [isPending, start]  = useTransition();
@@ -22,11 +29,11 @@ export function StartPacking({ competitions, disabled }: { competitions: Competi
   const picked = competitions.find((c) => c.id === compId);
 
   function go() {
-    if (picked?.openSessionId) { router.push(`/tools/pack/${picked.openSessionId}`); return; }
+    if (picked?.openSessionId) { router.push(`/packing/${picked.openSessionId}`); return; }
     setError(null);
     start(async () => {
       const res = await startPackingAction(compId);
-      if (res.success) router.push(`/tools/pack/${res.sessionId}`);
+      if (res.success) router.push(`/packing/${res.sessionId}`);
       else setError(res.error);
     });
   }
@@ -42,8 +49,12 @@ export function StartPacking({ competitions, disabled }: { competitions: Competi
           {picked?.openSessionId ? "Open packing" : "Start packing"}
         </Button>
       </div>
-      {disabled && <p className="text-small text-(--color-text-secondary)">Add something to the master pack list first.</p>}
-      {error && <p className="text-small text-(--color-danger)">{error}</p>}
+      {disabled && (
+        <p className="text-small text-(--color-text-secondary)">
+          There&apos;s nothing to pack yet. Fill a toolbox or tote, or add loose items, first.
+        </p>
+      )}
+      {error && <p role="alert" className="text-small text-(--color-danger)">{error}</p>}
     </div>
   );
 }

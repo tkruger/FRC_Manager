@@ -101,6 +101,8 @@ export const TOOL_ROW_INCLUDE = {
     select: { id: true, userId: true, expectedReturn: true, user: { select: { name: true } } },
     take:   1,
   },
+  /** Where it lives, when that's one of the team's locations (for a link to it) */
+  home: { select: { id: true, travels: true, parent: { select: { id: true, travels: true } } } },
 } satisfies Prisma.ToolInclude;
 
 /** The team's groups in use (for pickers: Add tool, Move to another group, pack list lines) and

@@ -456,7 +456,12 @@ model Tool {
   /// Unique per tool — identical tools (two drills) each get their own tag and barcode
   assetTag                String?
   serialNumber            String?
+  /// Where it lives, as text: the location's full name (Red toolbox › Drawer 2) when
+  /// homeLocationId is set, else whatever was typed
   homeLocation            String?
+  /// The location it lives in (a shelf, or a toolbox drawer)
+  homeLocationId          String?
+  home                    ToolLocation? @relation("ToolHome", fields: [homeLocationId], references: [id], onDelete: SetNull)
   space                   ToolSpace     @default(SHOP_ONLY)
   condition               ToolCondition @default(GOOD)
   requiresCertification   Boolean       @default(false)
@@ -474,8 +479,11 @@ model Tool {
   checkouts       ToolCheckout[]
   maintenanceLogs ToolMaintenanceLog[]
   packEntries     PackEntry[]
+  /// Pack list lines for this exact tool
+  packLines       PackListItem[]
 
   @@index([groupId])
+  @@index([homeLocationId])
 }
 
 /// A kind of tool the team has (Cordless drill), filed in a folder (its type) and optionally a
@@ -528,34 +536,73 @@ model ToolSubcategory {
   @@unique([teamId, toolType, name])
 }
 
-/// A place tools live or travel in (shelf, cabinet, tote, competition case), with its own
+/// A place tools live or travel in (shelf, cabinet, toolbox, tote, competition case), with its own
 /// barcode. Scanning a tool then a location moves the tool there (sets its home location).
+/// Two levels: a toolbox or cabinet has drawers, a tote or case can have sections. Names are
+/// unique within their parent, ignoring case (raw index on teamId, parentId, lower(name)).
 model ToolLocation {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
   teamId    String
-  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team      Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   name      String
   /// What its barcode holds: LOC-0001, …
   code      String
-  createdAt DateTime @default(now())
+  kind      LocationKind @default(OTHER)
+  /// The toolbox a drawer is in (deleting the toolbox deletes its drawers)
+  parentId  String?
+  parent    ToolLocation?  @relation("LocationTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  ToolLocation[] @relation("LocationTree")
+  /// Order among its siblings (drawers top to bottom)
+  sortOrder Int          @default(0)
+  /// Goes to competitions: shows on the Packing tab, and what's in it gets packed
+  travels   Boolean      @default(false)
+  notes     String?
+  createdAt DateTime     @default(now())
 
   packEntries PackEntry[]
+  /// Tools that live here
+  homeTools   Tool[]         @relation("ToolHome")
+  /// Pack list lines that go in here
+  packLines   PackListItem[] @relation("PackLineLocation")
 
   @@unique([teamId, code])
-  @@unique([teamId, name])
+  @@index([parentId])
 }
 
-/// The master pack list: what should come to every competition
+enum LocationKind {
+  SHELF
+  CABINET
+  TOOLBOX
+  DRAWER
+  TOTE
+  CASE
+  CART
+  SECTION
+  OTHER
+}
+
+/// The pack list: what should come to every competition, and which container it goes in.
+/// (Tools that live in a travelling toolbox's drawers are packed with it without a line.)
 model PackListItem {
   id        String   @id @default(cuid())
   teamId    String
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  kind      PackLineKind @default(OTHER)
+  /// The container (tote, case) or drawer/section it goes in; null: loose (battery cart, bumpers)
+  locationId String?
+  location   ToolLocation? @relation("PackLineLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  /// TOOL: this exact tool
+  toolId     String?
+  tool       Tool?         @relation(fields: [toolId], references: [id], onDelete: SetNull)
+  /// PART_BOX: the inventory sub-category it usually holds (Fasteners › Bolts & screws), if said
+  subcategoryId String?
+  subcategory   InventorySubcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
   /// A tool group: any of its tools count toward the line, by scanning
   toolGroupId String?
   toolGroup   ToolGroup? @relation(fields: [toolGroupId], references: [id], onDelete: SetNull)
   /// The group's name, kept in step until it's dropped (lines now go by toolGroupId)
   toolName  String?
-  /// Anything else (battery cart, spare bumpers): ticked off by hand
+  /// PART_BOX and OTHER: its name (Button head part box, battery cart), ticked off by hand
   label     String?
   quantity  Int      @default(1)
   notes     String?
@@ -567,6 +614,19 @@ model PackListItem {
   entries PackEntry[]
 
   @@index([toolGroupId])
+  @@index([locationId])
+}
+
+/// What a pack list line is
+enum PackLineKind {
+  /// Any `quantity` tools of a group: scanned, or counted by hand
+  TOOL_GROUP
+  /// One exact tool, by scanning
+  TOOL
+  /// An organizer of small parts, packed as one thing — its contents aren't listed
+  PART_BOX
+  /// Anything else, ticked off by hand
+  OTHER
 }
 
 /// Packing for one competition. A checklist only: packing doesn't change a tool's status.
@@ -598,6 +658,8 @@ model PackEntry {
   packedById String?
   packedBy   User?         @relation("PackedBy", fields: [packedById], references: [id], onDelete: SetNull)
   packedAt   DateTime      @default(now())
+  /// A hand count for a tool group line ("All here", or counted without scanning); null: all of it
+  count      Int?
 
   @@unique([sessionId, toolId])
   @@unique([sessionId, itemId])
@@ -691,6 +753,8 @@ model InventorySubcategory {
   createdAt DateTime     @default(now())
 
   items BaseInventoryItem[]
+  /// Part boxes that usually hold this
+  packLines PackListItem[]
 
   @@unique([teamId, category, name])
 }

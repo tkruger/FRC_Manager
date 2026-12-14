@@ -11,6 +11,7 @@ import { EditToolForm } from "./[id]/EditToolForm";
 import { BarcodePanel } from "./[id]/BarcodePanel";
 import { ToolImageUploadPanel } from "./[id]/ToolImageUploadPanel";
 import { RetireToolButton } from "./[id]/RetireToolButton";
+import { HomeLink } from "./[id]/HomeLink";
 import { conditionLabel, groupSettingLines, shortDate, spaceLabel } from "./[id]/unit-labels";
 import { CheckinButton } from "./CheckinButton";
 import { CONDITION_BADGE, isAvailable, type GroupOption, type ToolRow } from "./tool-helpers";
@@ -48,7 +49,7 @@ export function ToolDialog({ tool, initialTab, canEdit, currentUserId, hasCert, 
   const own = [
     { label: "Asset tag",     value: tool.assetTag ?? "—" },
     { label: "Serial number", value: tool.serialNumber ?? "—" },
-    { label: "Home location", value: tool.homeLocation ?? "—" },
+    { label: "Home location", value: <HomeLink tool={tool} /> },
     { label: "Space",         value: spaceLabel(tool.space) },
     { label: "Manufacturer",  value: tool.manufacturer ?? "—" },
     { label: "Model",         value: tool.model ?? "—" },

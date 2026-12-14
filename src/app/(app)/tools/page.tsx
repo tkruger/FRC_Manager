@@ -8,7 +8,8 @@ import { ToolsClient } from "./ToolsClient";
 import { toolRow, type ToolRow } from "./tool-helpers";
 import { PageHeader } from "@/components/PageHeader";
 import { parseClosedFolders } from "@/components/folders/closed-folders";
-import { packProgress } from "@/lib/packing";
+import { openPackingSessions } from "@/lib/packing-server";
+import { PackingBanner } from "../packing/PackingBanner";
 import { isViewOnly } from "@/lib/access/read-only";
 import { CLOSED_TOOL_FOLDERS_COOKIE, canEditTools } from "@/lib/tools/folders";
 import { TOOL_ROW_INCLUDE, loadGroupOptions } from "@/lib/tools/groups";
@@ -29,7 +30,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   const canEdit = canEditTools(session.user.roles);
   const viewOnly = isViewOnly(session.user.roles);
 
-  const [tools, myCerts, packing, packItems, options] = await Promise.all([
+  const [tools, myCerts, packing, options] = await Promise.all([
     prisma.tool.findMany({
       where:   { teamId, retired: false },
       include: TOOL_ROW_INCLUDE,
@@ -39,12 +40,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
       where:  { userId: session.user.id, status: "ACTIVE" },
       select: { certName: true },
     }),
-    prisma.packSession.findMany({
-      where:   { teamId, finishedAt: null },
-      orderBy: { startedAt: "asc" },
-      select:  { id: true, competition: { select: { name: true } }, entries: { select: { itemId: true, tool: { select: { groupId: true } } } } },
-    }),
-    prisma.packListItem.findMany({ where: { teamId, archivedAt: null }, select: { id: true, toolGroupId: true, quantity: true } }),
+    openPackingSessions(prisma, teamId),
     loadGroupOptions(prisma, teamId),
   ]);
 
@@ -81,7 +77,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
         subtitle={<>{rows.length} tools · {rows.length - checkedOut.length} in the shop</>}
         items={[
           !viewOnly && { kind: "action", place: "secondary", icon: "plus", label: "Add tool", action: "tools:add" },
-          { kind: "link", place: "secondary", label: "Pack lists", href: "/tools/pack" },
+          { kind: "link", place: "secondary", label: "Packing", href: "/packing" },
           { kind: "link", place: "menu", label: "Locations", href: "/tools/locations" },
           canEdit && { kind: "link", place: "menu", label: "Sub-categories", href: "/tools/subcategories" },
           { kind: "link", place: "primary", label: "Scan", href: "/tools/scan" },
@@ -90,18 +86,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
       />
 
       {/* Packing for a competition: anyone can help */}
-      {packing.map((p) => {
-        const prog = packProgress(packItems, p.entries);
-        return (
-          <Link key={p.id} href={`/tools/pack/${p.id}`}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-(--color-info)/10 border border-(--color-info)/25 px-4 py-3">
-            <span className="text-sm font-medium text-(--color-text-primary)">
-              Packing for {p.competition.name} — {prog.packed} of {prog.needed} packed
-            </span>
-            <span className="text-sm font-medium text-(--color-info)">Help pack →</span>
-          </Link>
-        );
-      })}
+      <PackingBanner sessions={packing} />
 
       <div className="flex gap-1 border-b border-(--color-border) overflow-x-auto">
         {views.map((v) => (

@@ -15,6 +15,7 @@ import { CheckinButton } from "../CheckinButton";
 import { CheckoutForm } from "./CheckoutForm";
 import { BarcodePanel } from "./BarcodePanel";
 import { RetireToolButton } from "./RetireToolButton";
+import { HomeLink } from "./HomeLink";
 import { conditionLabel, groupSettingLines, spaceLabel } from "./unit-labels";
 
 // One tool (a unit of its tool group): check it out or in, its QR code, what it has of its own
@@ -56,7 +57,7 @@ export default async function ToolPage({ params }: { params: Promise<{ id: strin
   const own = [
     { label: "Asset tag",     value: tool.assetTag ?? "—" },
     { label: "Serial number", value: tool.serialNumber ?? "—" },
-    { label: "Home location", value: tool.homeLocation ?? "—" },
+    { label: "Home location", value: <HomeLink tool={tool} /> },
     { label: "Space",         value: spaceLabel(tool.space) },
     { label: "Manufacturer",  value: tool.manufacturer ?? "—" },
     { label: "Model",         value: tool.model ?? "—" },

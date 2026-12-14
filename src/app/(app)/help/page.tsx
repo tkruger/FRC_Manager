@@ -20,6 +20,7 @@ const SECTIONS: { id: HelpTopic; title: string }[] = [
   { id: "budget",          title: "Budget" },
   { id: "expenses",        title: "Expenses & refunds" },
   { id: "tools",           title: "Tools" },
+  { id: "packing",         title: "Packing for competitions" },
   { id: "safety",          title: "Safety" },
   { id: "fleet",           title: "Robot fleet" },
   { id: "volunteers",      title: "Volunteers" },
@@ -88,14 +89,14 @@ export default function HelpPage() {
           <li><b>Gantt</b> — tasks on a timeline from the season start to its end (only tasks with start and due dates appear).</li>
           <li><b>List</b> — a sortable table.</li>
         </ul>
-        <p><b>Present on TV</b> (top of Tasks or Gantt) shows the board and an 11-day timeline — today on the left, the next 10 days to the right — laid out for a 16:9 TV. Open it on the shop TV's browser and leave it running: it switches between the two every 20 seconds, picks up changes every minute and rolls forward each day. Move the mouse for the controls: pause, Board only, Timeline only, full screen (or press P, F and the arrow keys).</p>
+        <p><b>Present on TV</b> (top of Tasks or Gantt) shows the board and an 11-day timeline — today on the left, the next 10 days to the right — laid out for a 16:9 TV. Open it on the shop TV&apos;s browser and leave it running: it switches between the two every 20 seconds, picks up changes every minute and rolls forward each day. Move the mouse for the controls: pause, Board only, Timeline only, full screen (or press P, F and the arrow keys).</p>
         <ul className="list">
           <li><b>My tasks / All tasks</b> switches between tasks assigned to you and the whole team. Your choice is remembered.</li>
           <li>Filter by sub-team, priority, assignee or due date (next 7, 14 or 30 days, or a custom range).</li>
           <li>Tap a task to edit it, assign people, add prerequisites or change its status.</li>
           <li>A task with prerequisites can be scheduled <b>After prerequisites</b> instead of having its own dates: say how many days it takes and how long after the last prerequisite is due it starts. Its dates are worked out — and when a prerequisite moves, it moves too, along with everything scheduled after it. Milestones just need the gap.</li>
           <li>Moving the due date of a task with fixed-date tasks after it offers to <b>move what comes after it</b> by the same number of days. Finished tasks stay put; untick the box to move just this one.</li>
-          <li><b>Details</b> holds a task's notes — steps, links, checklists — and shows when the task is opened (not on cards or lists, which stay short). It&apos;s written in Markdown: use the buttons (bold, italic, heading, lists, checklist, link, code, quote) or type it (<code>**bold**</code>, <code>- [ ] to do</code>), and check it on the <b>Preview</b> tab.</li>
+          <li><b>Details</b> holds a task&apos;s notes — steps, links, checklists — and shows when the task is opened (not on cards or lists, which stay short). It&apos;s written in Markdown: use the buttons (bold, italic, heading, lists, checklist, link, code, quote) or type it (<code>**bold**</code>, <code>- [ ] to do</code>), and check it on the <b>Preview</b> tab.</li>
           <li>Marking a task <b>Blocked</b> notifies its assignees, Build Leads and Head Mentors.</li>
           <li>A task can be part of a <a href="#projects" className="link">project</a>. With no due date of its own, it&apos;s due when the project is.</li>
           <li>The progress card at the top shows how far through the build season you are and how each sub-team is doing. Tap it to collapse it.</li>
@@ -260,7 +261,7 @@ export default function HelpPage() {
           <li>For each item, paste the product <b>link</b> — for most FRC vendors (REV, AndyMark, WCP and other Shopify stores) the vendor, name, part number and price fill in automatically. Some sites (McMaster-Carr, Amazon) block this; just type the details.</li>
           <li>Set the quantity, sub-team, importance (Routine, Urgent or Emergency), why it&apos;s needed, and any notes for the Buyer.</li>
           <li>Paste a product link to fill in the item. If the page sells several products (a WCP parts page, or a product with sizes), you&apos;ll get a list to pick from: tick one or more and each becomes its own item. Amazon links fill in the name, price and ASIN.</li>
-          <li>Not ready to submit? Tap <b>Save draft</b>. Drafts are under <b>Orders → Drafts</b> until they're submitted or deleted. Everyone on the team can see them; to work on one together, its maker picks <b>Invite a teammate</b> on the draft. People invited can edit it, add items (also from Inventory's <b>Order</b> buttons) and submit it. Only the maker can delete it. Too much for one order? <b>Split off items</b> on a draft (or a new order) lets you tick the items to move into a new draft of their own, shared with the same people; the order keeps the rest.</li>
+          <li>Not ready to submit? Tap <b>Save draft</b>. Drafts are under <b>Orders → Drafts</b> until they&apos;re submitted or deleted. Everyone on the team can see them; to work on one together, its maker picks <b>Invite a teammate</b> on the draft. People invited can edit it, add items (also from Inventory&apos;s <b>Order</b> buttons) and submit it. Only the maker can delete it. Too much for one order? <b>Split off items</b> on a draft (or a new order) lets you tick the items to move into a new draft of their own, shared with the same people; the order keeps the rest.</li>
           <li>Submit. Items show a draft ID (like DRAFT-7K2Q) until the order is approved; then each gets its permanent 4-digit item ID (0415, 0416, …). Denied or canceled orders never use up item IDs.</li>
           <li>Need to change something? Anyone who can approve or order it (and Head Mentors) can tap <b>Edit order</b> while it&apos;s open to change, add or remove items. Arrived items are locked, and every edit is noted in the order&apos;s progress.</li>
         </Steps>
@@ -366,13 +367,34 @@ export default function HelpPage() {
           <li>Tap a tool for its details, to check it out, or (for tool managers) to edit or retire it — it opens in a window over the list.</li>
           <li>Check a tool out with an expected return date and check it back in with its condition. The condition you report becomes that tool&apos;s condition — it doesn&apos;t affect the others in its group. Tools that are out of service or out for maintenance can&apos;t be checked out.</li>
           <li>Some tool groups need a <b>certification</b> before you can check one out — ask a Safety Captain, Inventory Admin or Head Mentor.</li>
-          <li><b>Scan</b> reads a tool&apos;s QR code or asset tag to check it in or out quickly — or to move it: scan the tool, then <b>Scan where it&apos;s going</b> and scan a location.</li>
-          <li><b>Locations</b> are the shelves, cabinets, totes and cases tools live in. Each has its own code (LOC-0001, …). Scan a location to see what&apos;s there, or to scan tools into it one after another. Build Leads, Inventory Admins, Team Leadership and Head Mentors add and rename locations.</li>
-          <li><b>Pack lists</b>: Team Leadership and Head Mentors keep a master list of what comes to every competition — tool groups (&ldquo;Cordless drill × 2&rdquo;; any of the group&apos;s drills count) and other items (&ldquo;Battery cart&rdquo;) — and <b>start packing</b> for an event. While packing, a banner on the Tools page lets anyone help: scan a tote or case, then every tool going into it, and tick off the other items. Packing is a checklist only; it doesn&apos;t check tools out. Print it to see what&apos;s in each tote at the event.</li>
+          <li><b>Scan</b> reads a tool&apos;s QR code or asset tag to check it in or out quickly — or to move it: scan the tool, then <b>Scan where it&apos;s going</b> and scan a location (a shelf, or a toolbox drawer).</li>
+          <li><b>Locations</b> are where tools live: shelves, cabinets, toolboxes, totes and cases. A toolbox or cabinet has <b>drawers</b> and a tote can have <b>sections</b>, each with its own code (LOC-0001, …) — so a tool can live in &ldquo;Red toolbox › Drawer 2&rdquo;, and its home links there. Scan a location to see what lives there (a toolbox shows each drawer), or to scan tools into it one after another; scan another drawer&apos;s code to carry on there. When you add or edit a tool, <b>Home location</b> suggests the team&apos;s locations, or type anything. Build Leads, Inventory Admins, Team Leadership and Head Mentors add, rename and delete locations (Tools → Locations).</li>
+          <li><b>Packing</b> for competitions has its own tab — see <a href="#packing" className="link">Packing for competitions</a>.</li>
           <li><b>Audit log</b> (Team Leadership, Head Mentors and the Safety Captain): every tool check-out and check-in, every safety report, and every change to orders, tasks, projects, meetings and members between two dates — print it or <b>Export CSV</b> for a spreadsheet. Open it from your profile menu (top right).</li>
           <li><b>History</b> — every order, task, project and meeting has a <b>History</b> list (at the bottom of the order page, task card, project page or meeting), and so does each member on Team members (name, email, phone, account status, roles, volunteer clearance, password changes — never the password): who changed what, from what to what, and when. When a member is deleted, their name and contact details are erased from the history too. Changes are kept for a year.</li>
           <li>You&apos;ll get a reminder when a tool is due back today and each day it&apos;s overdue.</li>
         </ul>
+      </Section>
+
+      <Section id="packing" title="Packing for competitions">
+        <p>The <b>Packing</b> tab (under <b>More</b> on a phone) shows everything that goes to competitions: the toolboxes, totes, cases and carts that travel, what&apos;s in each, and a few loose items. Build the plan once; then for each event, start packing and check it all in.</p>
+        <H3>The plan</H3>
+        <ul className="list">
+          <li><b>+ Toolbox</b> or <b>+ Tote</b> makes a container that travels, with as many drawers or sections as you ask for (and a top tray for a toolbox). Each drawer has its own code and QR label, so you can scan straight to it. Any location can be marked <b>Travels</b> — a shelf on Tools → Locations too.</li>
+          <li><b>Drawers are homes.</b> Open a drawer and tap <b>Add to this drawer</b> to pick the tools that live there; they move there from wherever they lived (it asks first). A tool lives in one place, so a tool that lives in a traveling toolbox is packed with it and needs nothing else on the list.</li>
+          <li><b>Totes are plans.</b> For a tote, case or section, add an exact tool (&ldquo;the Fluke multimeter&rdquo;) or <b>any number of a tool group</b> (&ldquo;any 2 cordless drills&rdquo; — any of the group&apos;s drills count). A tool that already lives in a traveling toolbox can&apos;t also be planned for a tote.</li>
+          <li><b>Part boxes</b> are organizers of small parts — &ldquo;Button head part box&rdquo;, &ldquo;Socket head part box&rdquo; — packed as one thing. Give one a note (&ldquo;#10-32 and 1/4-20, 3/8–1 in&rdquo;) and, if you like, the inventory sub-category it usually holds (Fasteners › Bolts &amp; screws). What&apos;s in it isn&apos;t listed piece by piece. A part box can go in a drawer or a tote.</li>
+          <li><b>Other items</b> (spare bumpers, a banner) are ticked off by hand. <b>Loose items</b> travel without a container — the battery cart, say.</li>
+        </ul>
+        <H3>Packing for an event</H3>
+        <Steps>
+          <li>Team Leadership or a Head Mentor taps <b>Start packing</b> and picks the competition. A banner on Home, Tools and the competition&apos;s page lets everyone join in.</li>
+          <li>Go container by container: scan a toolbox, drawer or tote code to say where you&apos;re packing, then scan each tool that goes in. A tool packed somewhere other than its plan still counts, and shows where it was planned for.</li>
+          <li>No barcode handy? Tick part boxes and other items, count &ldquo;any 2&rdquo; tool groups by hand, or tap <b>All here</b> on a drawer or container to pack everything planned there in one go.</li>
+          <li><b>Where is it?</b> searches the plan — &ldquo;calipers&rdquo; shows Red toolbox › Drawer 2. <b>Print</b> the list to take to the event.</li>
+          <li>Finish packing when it&apos;s all in. Packing is a checklist only: it doesn&apos;t check tools out or change where they live.</li>
+        </Steps>
+        <p>Anyone on the team — parents too — can scan, tick, count and use All here, and put tools away by scanning. Build Leads, Inventory Admins, Team Leadership and Head Mentors build containers, choose what goes in each drawer and edit the pack list. Team Leadership and Head Mentors start and finish packing.</p>
       </Section>
 
       <Section id="safety" title="Safety">
@@ -499,7 +521,7 @@ export default function HelpPage() {
 
       <Section id="roles" title="Roles & permissions">
         <p>Head Mentors and Team Leadership approve new members and assign roles. Team Leadership can give and take away the <b>Team roles</b> — Team Member, Build Lead, Inventory Admin, Safety Captain and Team Leadership; every other role (Mentor, Parent, Treasurer, Buyer, Order Approver, Head Mentor …) is given by a Head Mentor. <b>Mentor</b> has the same access as Team Member — give a mentor Team Leadership (or other roles) for more. <b>Parents</b> are view-only: they see what a Team Member sees (except orders and robots) but can&apos;t change anything, apart from their own settings, volunteering, helping pack for competitions and scanning tools into their locations. A member can have several roles. <Link href="/settings/roles" className="link">Roles explained</Link> has the full list of who can do what.</p>
-        <p><b>Inviting people:</b> Head Mentors and Team Leadership can invite people from <b>Settings → Invite people</b> — by email (separate people with commas or new lines; add names as <i>Dana Starler &lt;dana@example.com&gt;</i> or paste from an email&apos;s To: line) or with a join link the bot posts in a Discord channel. Pick the roles they'll get (Team Member by default — you can give roles up to your own; only Head Mentors can invite Head Mentors). Anyone who accepts joins the team straight away with those roles.</p>
+        <p><b>Inviting people:</b> Head Mentors and Team Leadership can invite people from <b>Settings → Invite people</b> — by email (separate people with commas or new lines; add names as <i>Dana Starler &lt;dana@example.com&gt;</i> or paste from an email&apos;s To: line) or with a join link the bot posts in a Discord channel. Pick the roles they&apos;ll get (Team Member by default — you can give roles up to your own; only Head Mentors can invite Head Mentors). Anyone who accepts joins the team straight away with those roles.</p>
         <Table
           head={["Role", "Can also…"]}
           rows={[
@@ -525,7 +547,7 @@ export default function HelpPage() {
       <Section id="discord" title="Discord">
         <ul className="list">
           <li>Team Leadership or an <b>Integration Admin</b> connects the team&apos;s Discord servers in <b>Settings → Integrations → Discord</b>: the <b>student server</b> gets the build notifications (orders, tasks, safety, inventory); an optional <b>parent server</b> gets milestone celebrations and, in its Volunteers channel, a morning list of meetings that still need adults (and a heads-up when a volunteer drops out). Invite the same bot to both.</li>
-          <li>You can sign in and sign up with <b>Continue with Discord</b> (or Google). If that account's email matches your FRC Manager account, it signs you into that account. Discord sign-in also connects you for the bot — no <code>/link</code> needed.</li>
+          <li>You can sign in and sign up with <b>Continue with Discord</b> (or Google). If that account&apos;s email matches your FRC Manager account, it signs you into that account. Discord sign-in also connects you for the bot — no <code>/link</code> needed.</li>
           <li>Run <code>/link</code> in Discord to connect your account, then use commands such as <code>/tasks mine</code>, <code>/task done</code>, <code>/milestone next</code>, <code>/tool checkout</code>, <code>/stock check</code> and <code>/order request</code>. <code>/help</code> lists them all.</li>
           <li>Orders follow the same workflow and permissions in Discord as in the app.</li>
         </ul>

@@ -10,8 +10,8 @@ export const ROLE_ORDER: Role[] = ALL_ROLES;
 
 export const ROLE_SUMMARY: Record<Role, { who: string; summary: string }> = {
   TEAM_MEMBER:     { who: "Every student and mentor",       summary: "Uses the app day to day: tasks, tools, inventory, the calendar, orders and safety reports." },
-  BUILD_LEAD:      { who: "Students running the build",     summary: "Runs the build: manages meetings and task templates, and edits robots and tools." },
-  INVENTORY_ADMIN: { who: "Whoever looks after the shop",   summary: "Looks after parts and tools: manages and retires inventory, edits tools, manages vendors, awards certifications." },
+  BUILD_LEAD:      { who: "Students running the build",     summary: "Runs the build: manages meetings and task templates, edits robots and tools, and plans what's packed for competitions." },
+  INVENTORY_ADMIN: { who: "Whoever looks after the shop",   summary: "Looks after parts and tools: manages and retires inventory, edits tools and where they live, plans packing, manages vendors, awards certifications." },
   ORDER_APPROVER:  { who: "Whoever signs off on spending",  summary: "Approves or denies orders (above the auto-approve limit) and can edit open orders. The budget itself is the Head Mentor's." },
   SAFETY_CAPTAIN:  { who: "Safety lead",                    summary: "Keeps the shop safe: awards and revokes certifications and hears about every safety incident." },
   BUYER:           { who: "Whoever places the orders",      summary: "Buys what's approved: works the To order list, exports the purchasing spreadsheet, adds tracking links and sets item statuses." },
@@ -45,8 +45,9 @@ export const CAPABILITIES: { area: string; items: { action: string; who: Who }[]
       { action: "See low stock and the order queue",                     who: ["BUILD_LEAD", "INVENTORY_ADMIN", "TEAM_LEADERSHIP"] },
       { action: "Add, edit and retire inventory items",                  who: ["INVENTORY_ADMIN"] },
       { action: "Add and edit tools and tool locations",                 who: ["BUILD_LEAD", "INVENTORY_ADMIN", "TEAM_LEADERSHIP"] },
+      { action: "Build toolboxes and totes, choose what goes in each drawer, edit the pack list", who: ["BUILD_LEAD", "INVENTORY_ADMIN", "TEAM_LEADERSHIP"] },
       { action: "Help pack for competitions, scan tools into locations", who: "all" },
-      { action: "Edit the competition pack list, start and finish packing", who: ["TEAM_LEADERSHIP"] },
+      { action: "Start and finish packing for a competition",            who: ["TEAM_LEADERSHIP"] },
       { action: "Manage vendors",                                        who: ["INVENTORY_ADMIN"] },
     ],
   },
