@@ -460,7 +460,15 @@ html { -webkit-tap-highlight-color: transparent; }
 /* The wrapper casts the shadow: drop-shadow follows the note's folded-corner shape */
 .sticky-note-wrap {
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.12)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.28));
-  transition: transform 160ms ease, filter 160ms ease;
+  /* Only the lift eases. Animating the filter, or starting a transform animation on a note that
+     isn't on its own layer, makes the browser add and then drop a layer on every hover, and the
+     blurred background behind the board flashes. */
+  transition: transform 160ms ease;
+}
+/* Mouse and trackpad: each note keeps its own layer all the time, so hovering never adds or
+   removes one. Touch screens don't hover and skip the extra layers. */
+@media (hover: hover) and (pointer: fine) {
+  .sticky-note-wrap { will-change: transform; }
 }
 .sticky-note-wrap:hover {
   transform: translateY(-2px) rotate(0deg) !important;
@@ -497,6 +505,9 @@ html { -webkit-tap-highlight-color: transparent; }
   border-color: color-mix(in srgb, currentColor 40%, transparent);
   font-weight: 700;
 }
+/* No backdrop blur on a note: the paper behind a badge is opaque, so it showed nothing and was
+   one more surface for the browser to redo inside the lifting note */
+.sticky-note .badge { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* …and folded over: the flap is a darker triangle in that corner */
 .sticky-note::after {
   content: "";

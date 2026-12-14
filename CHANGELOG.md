@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Sticky notes no longer make the background flash** when you hover over them on the task board (the lift still eases; the deeper shadow now appears at once)
 - **Projects**: a new **Projects** tab under Tasks for bigger pieces of work that need to stay on the timeline. A project has a due date (and an optional start), an owner, a sub-team, a robot and details, and its own tasks. Tasks in a project don't need dates of their own — a task with none is **due on the project's due date** everywhere: the board and list ("By Jan 30"), overdue counts on Home, the morning digest, the open-task list when a meeting starts, Discord `/tasks` and `/team status`, the TV view and the Gantt (a dashed bar)
   - **On track / At risk / Off track**: each project's owner and the leads (Head Mentor, Team Leadership, Build Lead) keep its status up to date, with an optional note. The app suggests one from tasks done against time used (more than 10 points behind is At risk, 25 is Off track, past its due date with work open is Off track), but never sets it itself
   - **Asked as work gets done**: when the owner or a lead finishes a task in a project, the app asks how the project is going (at most once a day per project, and always when its last task is done). When anyone else finishes one, the owner gets a notification instead (new **Projects I own** setting, on by default). Owners also hear 7 and 2 days before it's due, and once if the due date passes with work open; assignees get a heads-up about their open tasks in it
