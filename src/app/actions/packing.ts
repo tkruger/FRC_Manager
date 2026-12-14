@@ -33,39 +33,48 @@ async function manager() {
 // ── Master list ──────────────────────────────────────────────────────────────
 
 export interface PackItemInput {
-  /** A tool group (tool name), or… */
-  toolName?: string | null;
+  /** A tool group: any of its tools count toward the line, by scanning — or… */
+  toolGroupId?: string | null;
   /** …anything else, ticked by hand */
-  label?:    string | null;
-  quantity:  number;
-  notes?:    string | null;
+  label?:       string | null;
+  quantity:     number;
+  notes?:       string | null;
 }
 
-function cleanItem(input: PackItemInput) {
-  const toolName = input.toolName?.trim().slice(0, 120) || null;
-  const label    = toolName ? null : input.label?.trim().slice(0, 120) || null;
+type CleanItem = { toolGroupId: string | null; toolName: string | null; label: string | null; quantity: number; notes: string | null };
+
+/** The line as stored, or an error. A tool group line also keeps the group's name (toolName) in
+ *  step until that column is dropped. */
+async function cleanItem(teamId: string, input: PackItemInput): Promise<CleanItem | { error: string }> {
   const quantity = Math.max(1, Math.min(99, Math.round(Number(input.quantity) || 1)));
   const notes    = input.notes?.trim().slice(0, 300) || null;
-  return { toolName, label, quantity, notes };
+  if (input.toolGroupId) {
+    const group = await prisma.toolGroup.findFirst({ where: { id: input.toolGroupId, teamId }, select: { id: true, name: true } });
+    if (!group) return { error: "That tool group no longer exists — pick another." };
+    return { toolGroupId: group.id, toolName: group.name, label: null, quantity, notes };
+  }
+  const label = input.label?.trim().slice(0, 120) || null;
+  if (!label) return { error: "Pick a tool group or name the item." };
+  return { toolGroupId: null, toolName: null, label, quantity, notes };
 }
 
 /** A tool group goes on the list once — two lines would both count the same scanned tools */
-async function duplicateGroup(teamId: string, toolName: string | null, exceptId?: string): Promise<string | null> {
-  if (!toolName) return null;
+async function duplicateGroup(teamId: string, toolGroupId: string | null, exceptId?: string): Promise<string | null> {
+  if (!toolGroupId) return null;
   const other = await prisma.packListItem.findFirst({
-    where:  { teamId, ...LIVE_PACK_ITEM, toolName: { equals: toolName, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
-    select: { toolName: true },
+    where:  { teamId, ...LIVE_PACK_ITEM, toolGroupId, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { toolGroup: { select: { name: true } } },
   });
-  return other ? `${other.toolName} is already on the list — change how many it needs instead.` : null;
+  return other ? `${other.toolGroup?.name ?? "That tool group"} is already on the list — change how many it needs instead.` : null;
 }
 
 export async function addPackItemAction(input: PackItemInput): Promise<Result> {
   plainObject(input);
   const me = await manager();
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
-  const data = cleanItem(input);
-  if (!data.toolName && !data.label) return { success: false, error: "Pick a tool group or name the item." };
-  const dup = await duplicateGroup(me.teamId, data.toolName);
+  const data = await cleanItem(me.teamId, input);
+  if ("error" in data) return { success: false, error: data.error };
+  const dup = await duplicateGroup(me.teamId, data.toolGroupId);
   if (dup) return { success: false, error: dup };
 
   const last = await prisma.packListItem.aggregate({ where: { teamId: me.teamId }, _max: { sortOrder: true } });
@@ -79,9 +88,9 @@ export async function updatePackItemAction(id: string, input: PackItemInput): Pr
   plainArgs(id);
   const me = await manager();
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
-  const data = cleanItem(input);
-  if (!data.toolName && !data.label) return { success: false, error: "Pick a tool group or name the item." };
-  const dup = await duplicateGroup(me.teamId, data.toolName, id);
+  const data = await cleanItem(me.teamId, input);
+  if ("error" in data) return { success: false, error: data.error };
+  const dup = await duplicateGroup(me.teamId, data.toolGroupId, id);
   if (dup) return { success: false, error: dup };
   const { count } = await prisma.packListItem.updateMany({ where: { id, teamId: me.teamId, ...LIVE_PACK_ITEM }, data });
   if (!count) return { success: false, error: "Item not found." };
@@ -99,12 +108,12 @@ export async function deletePackItemAction(id: string): Promise<Result> {
   if (!me) return { success: false, error: "Only Team Leadership and Head Mentors can change the pack list." };
   const item = await prisma.packListItem.findFirst({
     where:  { id, teamId: me.teamId, ...LIVE_PACK_ITEM },
-    select: { id: true, toolName: true, _count: { select: { entries: true } } },
+    select: { id: true, toolGroupId: true, _count: { select: { entries: true } } },
   });
   if (!item) return { success: true };
   // A tool group line has no entries of its own (scanned tools count toward it), so it's kept
   // whenever any packing has happened since it was added
-  const used = item._count.entries > 0 || (item.toolName !== null && await prisma.packSession.count({ where: { teamId: me.teamId } }) > 0);
+  const used = item._count.entries > 0 || (item.toolGroupId !== null && await prisma.packSession.count({ where: { teamId: me.teamId } }) > 0);
   if (used) await prisma.packListItem.update({ where: { id: item.id }, data: { archivedAt: new Date() } });
   else await prisma.packListItem.delete({ where: { id: item.id } });
   refresh();
@@ -188,6 +197,7 @@ export type PackScanResult =
   | {
       success: true; kind: "tool";
       entryId: string;
+      /** name: the tool's group (Cordless drill) */
       tool: { name: string; assetTag: string | null };
       /** Where it went (null: not said yet) */
       location: { id: string; name: string } | null;
@@ -223,12 +233,15 @@ export async function packToolAction(sessionId: string, toolId: string, location
   return packTool(sessionId, me, toolId, locationId);
 }
 
+/** Pack one tool. It counts toward its group's line (or shows under "Also packed" when its group
+ *  isn't on the list). */
 async function packTool(sessionId: string, me: { userId: string; teamId: string }, toolId: string, locationId: string | null): Promise<PackScanResult> {
-  const [tool, location] = await Promise.all([
-    prisma.tool.findFirst({ where: { id: toolId, teamId: me.teamId, retired: false }, select: { id: true, name: true, assetTag: true } }),
+  const [found, location] = await Promise.all([
+    prisma.tool.findFirst({ where: { id: toolId, teamId: me.teamId, retired: false }, select: { id: true, assetTag: true, group: { select: { name: true } } } }),
     locationFor(locationId, me.teamId),
   ]);
-  if (!tool) return { success: false, error: "Tool not found." };
+  if (!found) return { success: false, error: "Tool not found." };
+  const tool = { id: found.id, name: found.group.name, assetTag: found.assetTag };
 
   const existing = await prisma.packEntry.findUnique({
     where:  { sessionId_toolId: { sessionId, toolId: tool.id } },

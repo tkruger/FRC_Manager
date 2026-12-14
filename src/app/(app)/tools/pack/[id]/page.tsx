@@ -20,7 +20,7 @@ export default async function PackSessionPage({ params }: { params: Promise<{ id
         orderBy: { packedAt: "asc" },
         select: {
           id: true, itemId: true, packedAt: true,
-          tool:     { select: { id: true, name: true, assetTag: true } },
+          tool:     { select: { id: true, groupId: true, assetTag: true, group: { select: { name: true } } } },
           location: { select: { id: true, name: true } },
           packedBy: { select: { name: true } },
         },
@@ -30,8 +30,17 @@ export default async function PackSessionPage({ params }: { params: Promise<{ id
   if (!pack) notFound();
 
   const [allItems, tools, locations] = await Promise.all([
-    prisma.packListItem.findMany({ where: { teamId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-    prisma.tool.findMany({ where: { teamId, retired: false }, select: { id: true, name: true, assetTag: true }, orderBy: [{ name: "asc" }, { assetTag: "asc" }] }),
+    prisma.packListItem.findMany({
+      where:   { teamId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { toolGroup: { select: { name: true } } },
+    }),
+    // For packing a tool without scanning it
+    prisma.tool.findMany({
+      where:   { teamId, retired: false },
+      select:  { id: true, groupId: true, assetTag: true, group: { select: { name: true } } },
+      orderBy: [{ group: { name: "asc" } }, { assetTag: "asc" }],
+    }),
     prisma.toolLocation.findMany({ where: { teamId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
   ]);
 
@@ -54,12 +63,18 @@ export default async function PackSessionPage({ params }: { params: Promise<{ id
         subtitle={[when, pack.competition.location].filter(Boolean).join(" · ")}
         finished={!!pack.finishedAt}
         manager={canManagePacking(session.user.roles)}
-        items={items.map((i) => ({ id: i.id, toolName: i.toolName, label: i.label, quantity: i.quantity, notes: i.notes }))}
-        entries={pack.entries.map((e) => ({
-          id: e.id, itemId: e.itemId, tool: e.tool, location: e.location,
-          packedBy: e.packedBy?.name ?? null, packedAt: e.packedAt.toISOString(),
+        items={items.map((i) => ({
+          id: i.id, toolGroupId: i.toolGroup ? i.toolGroupId : null,
+          // A line whose group is gone keeps its old name as a hand-ticked item
+          title: i.toolGroup?.name ?? i.label ?? i.toolName ?? "Item",
+          quantity: i.quantity, notes: i.notes,
         }))}
-        tools={tools}
+        entries={pack.entries.map((e) => ({
+          id: e.id, itemId: e.itemId,
+          tool: e.tool ? { id: e.tool.id, groupId: e.tool.groupId, name: e.tool.group.name, assetTag: e.tool.assetTag } : null,
+          location: e.location, packedBy: e.packedBy?.name ?? null, packedAt: e.packedAt.toISOString(),
+        }))}
+        tools={tools.map((t) => ({ id: t.id, groupId: t.groupId, name: t.group.name, assetTag: t.assetTag }))}
         locations={locations}
       />
     </div>

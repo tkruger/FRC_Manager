@@ -6,22 +6,24 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BarcodeScanner } from "@/components/ui/BarcodeScanner";
 import { PageTitle } from "@/components/PageHeader";
-import { groupKey, packProgress } from "@/lib/packing";
+import { packProgress } from "@/lib/packing";
 import {
   packScanAction, packToolAction, tickPackItemAction, setPackEntryLocationAction,
   unpackEntryAction, finishPackingAction, deletePackSessionAction,
 } from "@/app/actions/packing";
 
-interface Item { id: string; toolName: string | null; label: string | null; quantity: number; notes: string | null }
+/** A master list line: a tool group (packed by scanning) or, with no group, ticked by hand */
+interface Item { id: string; toolGroupId: string | null; title: string; quantity: number; notes: string | null }
+/** A tool: `name` is its group's (Cordless drill) */
+interface Tool { id: string; groupId: string; name: string; assetTag: string | null }
 interface Entry {
   id: string;
   itemId: string | null;
-  tool: { id: string; name: string; assetTag: string | null } | null;
+  tool: Tool | null;
   location: { id: string; name: string } | null;
   packedBy: string | null;
   packedAt: string;
 }
-interface Tool { id: string; name: string; assetTag: string | null }
 interface Location { id: string; name: string; code: string }
 
 interface Props {
@@ -57,11 +59,11 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
     const byGroup = new Map<string, Entry[]>();
     const ticks = new Map<string, Entry>();
     for (const e of entries) {
-      if (e.tool) byGroup.set(groupKey(e.tool.name), [...(byGroup.get(groupKey(e.tool.name)) ?? []), e]);
+      if (e.tool) byGroup.set(e.tool.groupId, [...(byGroup.get(e.tool.groupId) ?? []), e]);
       if (e.itemId) ticks.set(e.itemId, e);
     }
-    const listed = new Set(items.filter((i) => i.toolName).map((i) => groupKey(i.toolName!)));
-    const extras = entries.filter((e) => e.tool && !listed.has(groupKey(e.tool.name)));
+    const listed = new Set(items.flatMap((i) => (i.toolGroupId ? [i.toolGroupId] : [])));
+    const extras = entries.filter((e) => e.tool && !listed.has(e.tool.groupId));
     const byLocation = new Map<string, Entry[]>();
     for (const e of entries) {
       const k = e.location?.name ?? "";
@@ -72,17 +74,17 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
     const byLine = new Map<string, Entry[]>();
     const used = new Map<string, number>();
     for (const it of items) {
-      if (!it.toolName) continue;
-      const key = groupKey(it.toolName);
-      const from = used.get(key) ?? 0;
+      if (!it.toolGroupId) continue;
+      const from = used.get(it.toolGroupId) ?? 0;
       const n = progress.perItem.get(it.id) ?? 0;
-      byLine.set(it.id, (byGroup.get(key) ?? []).slice(from, from + n));
-      used.set(key, from + n);
+      byLine.set(it.id, (byGroup.get(it.toolGroupId) ?? []).slice(from, from + n));
+      used.set(it.toolGroupId, from + n);
     }
     return { byLine, ticks, extras, byLocation };
   }, [entries, items, progress]);
 
-  const itemTitle = (id: string | null) => items.find((i) => i.id === id)?.label ?? "Item";
+  const itemTitle = (id: string | null) => items.find((i) => i.id === id)?.title ?? "Item";
+  const packedIds = useMemo(() => new Set(entries.flatMap((e) => (e.tool ? [e.tool.id] : []))), [entries]);
   const entryLabel = (e: Entry) => (e.tool ? `${e.tool.name}${e.tool.assetTag ? ` ${e.tool.assetTag}` : ""}` : itemTitle(e.itemId));
 
   function say(line: LogLine) {
@@ -219,7 +221,7 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
             {items.map((it) => {
               const have = progress.perItem.get(it.id) ?? 0;
               const done = have >= it.quantity;
-              if (!it.toolName) {
+              if (!it.toolGroupId) {
                 const tick = ticks.get(it.id);
                 return (
                   <li key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 break-inside-avoid">
@@ -228,7 +230,7 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
                         onChange={(e) => act(() => tickPackItemAction(sessionId, it.id, e.target.checked, into || null))} />
                       <span className="min-w-0">
                         <span className={`text-sm font-medium ${done ? "text-(--color-text-secondary) line-through" : "text-(--color-text-primary)"}`}>
-                          {it.quantity > 1 && `${it.quantity} × `}{it.label}
+                          {it.quantity > 1 && `${it.quantity} × `}{it.title}
                         </span>
                         {it.notes && <span className="block text-small text-(--color-text-secondary)">{it.notes}</span>}
                       </span>
@@ -239,13 +241,13 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
               }
 
               const packed = byLine.get(it.id) ?? [];
-              const packedIds = new Set(entries.filter((e) => e.tool).map((e) => e.tool!.id));
-              const unpacked = tools.filter((t) => groupKey(t.name) === groupKey(it.toolName!) && !packedIds.has(t.id));
+              const inGroup = tools.filter((t) => t.groupId === it.toolGroupId);
+              const unpacked = inGroup.filter((t) => !packedIds.has(t.id));
               return (
                 <li key={it.id} className="px-4 py-3 space-y-2 break-inside-avoid">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="min-w-0 flex-1">
-                      <span className="text-sm font-medium text-(--color-text-primary)">{it.toolName}</span>
+                      <span className="text-sm font-medium text-(--color-text-primary)">{it.title}</span>
                       {it.notes && <span className="block text-small text-(--color-text-secondary)">{it.notes}</span>}
                     </span>
                     <Badge variant={done ? "success" : have ? "warning" : "neutral"}>{have} / {it.quantity}</Badge>
@@ -267,11 +269,14 @@ export function PackSessionClient({ sessionId, title, subtitle, finished, manage
                     </ul>
                   )}
                   {!finished && unpacked.length > 0 && have < it.quantity && (
-                    <select aria-label={`Pack a ${it.toolName} without scanning`} className={`${selectCls} no-print`} value=""
+                    <select aria-label={`Pack a ${it.title} without scanning`} className={`${selectCls} no-print`} value=""
                       onChange={(e) => { const id = e.target.value; if (id) act(() => packToolAction(sessionId, id, into || null)); }}>
                       <option value="">+ Pack without scanning…</option>
                       {unpacked.map((t) => <option key={t.id} value={t.id}>{t.assetTag ?? t.name}</option>)}
                     </select>
+                  )}
+                  {!finished && inGroup.length === 0 && packed.length === 0 && (
+                    <p className="no-print text-small text-(--color-text-secondary)">The team has no tools in this group right now.</p>
                   )}
                 </li>
               );

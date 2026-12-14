@@ -6,6 +6,7 @@ import { checkinToolAction } from "@/app/actions/tools";
 import { Dialog, DialogContent, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { toast } from "@/components/ui/toast";
 import { useViewOnly } from "@/components/access/ViewOnly";
 
 const CONDITION_OPTIONS = [
@@ -24,7 +25,12 @@ export function CheckinButton({ checkoutId, toolName }: { checkoutId: string; to
 
   function handleConfirm() {
     startTransition(async () => {
-      await checkinToolAction(checkoutId, condition);
+      const res = await checkinToolAction(checkoutId, condition);
+      if (!res.success) {
+        toast.error("Couldn't check it in. Someone may have returned it already — refresh and try again.");
+        return;
+      }
+      toast.success(`Checked in ${toolName}`);
       setOpen(false);
       router.refresh();
     });
@@ -34,9 +40,9 @@ export function CheckinButton({ checkoutId, toolName }: { checkoutId: string; to
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">Check in</Button>
+        <Button variant="outline" size="sm" aria-label={`Check in ${toolName}`}>Check in</Button>
       </DialogTrigger>
-      <DialogContent title={`Return "${toolName}"`} description="Select the condition of the tool at return.">
+      <DialogContent title={`Check in ${toolName}`} description="Select the condition of the tool at return.">
         <div className="space-y-4">
           <Select
             label="Return condition"

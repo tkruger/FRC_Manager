@@ -4,7 +4,8 @@
 import { prisma } from "@/lib/prisma";
 
 export type ScannedCode =
-  | { kind: "tool"; tool: { id: string; name: string; assetTag: string | null } }
+  /** name: the tool's group (Cordless drill) */
+  | { kind: "tool"; tool: { id: string; name: string; assetTag: string | null; groupId: string } }
   | { kind: "location"; location: { id: string; name: string; code: string } }
   | { kind: "inventory"; item: { id: string; name: string; stockTag: string | null } }
   | { kind: "unknown" };
@@ -15,9 +16,9 @@ export async function resolveScanCode(teamId: string, raw: string): Promise<Scan
 
   const tool = await prisma.tool.findFirst({
     where:  { teamId, retired: false, OR: [{ assetTag: { equals: code, mode: "insensitive" } }, { id: code }] },
-    select: { id: true, name: true, assetTag: true },
+    select: { id: true, assetTag: true, group: { select: { id: true, name: true } } },
   });
-  if (tool) return { kind: "tool", tool };
+  if (tool) return { kind: "tool", tool: { id: tool.id, name: tool.group.name, assetTag: tool.assetTag, groupId: tool.group.id } };
 
   const location = await prisma.toolLocation.findFirst({
     where:  { teamId, OR: [{ code: { equals: code, mode: "insensitive" } }, { id: code }] },

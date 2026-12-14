@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { canManagePacking, itemsForSession, packProgress } from "@/lib/packing";
-import { toolGroups } from "../tool-helpers";
+import { loadGroupOptions } from "@/lib/tools/groups";
 import { calendarDayKey, localParts, FALLBACK_TIMEZONE } from "@/lib/notify/time";
 import { PackListEditor } from "./PackListEditor";
 import { StartPacking } from "./StartPacking";
@@ -20,10 +20,14 @@ export default async function PackListPage() {
   const teamId = session.user.teamId;
   const manager = canManagePacking(session.user.roles);
 
-  const [team, allItems, tools, competitions, sessions] = await Promise.all([
+  const [team, allItems, options, competitions, sessions] = await Promise.all([
     prisma.team.findUnique({ where: { id: teamId }, select: { timezone: true } }),
-    prisma.packListItem.findMany({ where: { teamId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
-    prisma.tool.findMany({ where: { teamId, retired: false }, select: { name: true } }),
+    prisma.packListItem.findMany({
+      where:   { teamId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { toolGroup: { select: { name: true, archived: true, _count: { select: { tools: { where: { retired: false } } } } } } },
+    }),
+    loadGroupOptions(prisma, teamId),
     prisma.competitionEvent.findMany({
       where:   { season: { teamId, isActive: true } },
       orderBy: { startDate: "asc" },
@@ -36,7 +40,7 @@ export default async function PackListPage() {
       include: {
         competition: { select: { name: true, startDate: true } },
         startedBy:   { select: { name: true } },
-        entries:     { select: { itemId: true, tool: { select: { name: true } } } },
+        entries:     { select: { itemId: true, tool: { select: { groupId: true } } } },
       },
     }),
   ]);
@@ -44,7 +48,6 @@ export default async function PackListPage() {
   // The list as it is now; past packing is scored against the list as it was when it finished
   const items = allItems.filter((i) => !i.archivedAt);
   const today = localParts(new Date(), team?.timezone ?? FALLBACK_TIMEZONE).dateKey;
-  const groups = toolGroups(tools);
   const open = sessions.filter((s) => !s.finishedAt);
   const done = sessions.filter((s) => s.finishedAt);
   const openByComp = new Map(open.map((s) => [s.competitionId, s.id]));
@@ -104,13 +107,18 @@ export default async function PackListPage() {
         <div>
           <h2 className="text-h2 text-(--color-text-primary)">Master pack list</h2>
           <p className="text-small text-(--color-text-secondary)">
-            Tool groups are packed by scanning any tool with that name. Other items are ticked off by hand.
+            A tool group is packed by scanning any of its tools. Other items are ticked off by hand.
           </p>
         </div>
         <PackListEditor
-          items={items.map((i) => ({ id: i.id, toolName: i.toolName, label: i.label, quantity: i.quantity, notes: i.notes }))}
-          toolNames={groups.names}
-          groupSizes={groups.sizes}
+          items={items.map((i) => ({
+            // A line whose group is gone keeps its old name as a hand-ticked item
+            id: i.id, label: i.label ?? (i.toolGroup ? null : i.toolName), quantity: i.quantity, notes: i.notes,
+            group: i.toolGroupId && i.toolGroup
+              ? { id: i.toolGroupId, name: i.toolGroup.name, archived: i.toolGroup.archived, units: i.toolGroup._count.tools }
+              : null,
+          }))}
+          groups={options.groups}
           canEdit={manager}
         />
       </section>

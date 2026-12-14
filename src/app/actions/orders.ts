@@ -63,6 +63,8 @@ const ItemSchema = z.object({
   budgetCategory: BudgetCategory.nullable().optional(),
   /** Where it goes when it arrives */
   destination: z.enum(DESTINATIONS).optional(),
+  /** Tools: the tool group its units join (none: found by name, or a new group) */
+  toolGroupId: z.string().max(300).nullable().optional(),
 });
 
 const OrderSchema = z.object({
@@ -77,7 +79,7 @@ const OrderSchema = z.object({
 const ITEM_FIELDS: Record<string, string> = {
   name: "Name", vendorName: "Vendor", partNumber: "Part number", link: "Link", unitCost: "Unit cost",
   quantity: "Quantity", subTeam: "Sub-team", importance: "Importance", reasoning: "Reasoning", notes: "Notes",
-  budgetCategory: "Budget category", destination: "When it arrives",
+  budgetCategory: "Budget category", destination: "When it arrives", toolGroupId: "Tool group",
 };
 function orderLabel(input: unknown) {
   return (path: PropertyKey[]): string | null => {
@@ -124,6 +126,8 @@ const DraftSchema = z.object({
     reasoning: z.string().max(2000), notes: z.string().max(2000),
     budgetCategory: z.string().max(40).optional(),
     destination: z.string().max(20).optional(),
+    /** Older drafts don't have it */
+    toolGroupId: z.string().max(300).optional(),
   })).max(100),
 });
 

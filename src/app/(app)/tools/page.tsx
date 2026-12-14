@@ -1,60 +1,58 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { AddToolDialog } from "./AddToolDialog";
 import { ToolsClient } from "./ToolsClient";
-import { toolGroups } from "./tool-helpers";
-import type { ToolRow } from "./tool-helpers";
+import { toolRow, type ToolRow } from "./tool-helpers";
 import { PageHeader } from "@/components/PageHeader";
+import { parseClosedFolders } from "@/components/folders/closed-folders";
 import { packProgress } from "@/lib/packing";
+import { isViewOnly } from "@/lib/access/read-only";
+import { CLOSED_TOOL_FOLDERS_COOKIE, canEditTools } from "@/lib/tools/folders";
+import { TOOL_ROW_INCLUDE, loadGroupOptions } from "@/lib/tools/groups";
 
-const TOOL_EDIT_ROLES = ["INVENTORY_ADMIN", "BUILD_LEAD", "TEAM_LEADERSHIP", "HEAD_MENTOR"];
+/** Conditions the Needs maintenance tab lists */
+const NEEDS_MAINTENANCE = ["NEEDS_REPAIR", "OUT_OF_SERVICE", "OUT_FOR_MAINTENANCE"];
+
+const VIEWS = ["mine", "checked-out", "overdue", "needs-maintenance"];
 
 export default async function ToolsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view } = await searchParams;
+  // An unknown tab is All tools
+  const { view: requested } = await searchParams;
+  const view = VIEWS.find((v) => v === requested);
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
+  const teamId = session.user.teamId;
 
-  const canEdit = session.user.roles.some((r) => TOOL_EDIT_ROLES.includes(r));
+  const canEdit = canEditTools(session.user.roles);
+  const viewOnly = isViewOnly(session.user.roles);
 
-  const [tools, myCerts, packing, packItems] = await Promise.all([
+  const [tools, myCerts, packing, packItems, options] = await Promise.all([
     prisma.tool.findMany({
-      where:   { teamId: session.user.teamId, retired: false },
-      include: {
-        checkouts: {
-          where:   { returnedAt: null },
-          select:  { id: true, userId: true, expectedReturn: true, user: { select: { name: true } } },
-          take:    1,
-        },
-      },
-      orderBy: [{ name: "asc" }, { assetTag: "asc" }],
+      where:   { teamId, retired: false },
+      include: TOOL_ROW_INCLUDE,
+      orderBy: [{ group: { name: "asc" } }, { assetTag: "asc" }],
     }),
     prisma.userCertification.findMany({
       where:  { userId: session.user.id, status: "ACTIVE" },
       select: { certName: true },
     }),
     prisma.packSession.findMany({
-      where:   { teamId: session.user.teamId, finishedAt: null },
+      where:   { teamId, finishedAt: null },
       orderBy: { startedAt: "asc" },
-      select:  { id: true, competition: { select: { name: true } }, entries: { select: { itemId: true, tool: { select: { name: true } } } } },
+      select:  { id: true, competition: { select: { name: true } }, entries: { select: { itemId: true, tool: { select: { groupId: true } } } } },
     }),
-    prisma.packListItem.findMany({ where: { teamId: session.user.teamId, archivedAt: null }, select: { id: true, toolName: true, quantity: true } }),
+    prisma.packListItem.findMany({ where: { teamId, archivedAt: null }, select: { id: true, toolGroupId: true, quantity: true } }),
+    loadGroupOptions(prisma, teamId),
   ]);
 
   const now = new Date();
-  const rows: ToolRow[] = tools.map((t) => {
-    const c = t.checkouts[0];
-    return {
-      id: t.id, name: t.name, toolType: t.toolType, space: t.space,
-      manufacturer: t.manufacturer, model: t.model, assetTag: t.assetTag,
-      homeLocation: t.homeLocation, condition: t.condition,
-      requiresCertification: t.requiresCertification, certificationName: t.certificationName,
-      maintenanceIntervalDays: t.maintenanceIntervalDays, replacementCost: t.replacementCost,
-      notes: t.notes, image: t.image,
-      checkout: c ? { id: c.id, userId: c.userId, userName: c.user.name, expectedReturn: c.expectedReturn.toISOString() } : null,
-    };
-  });
+  const rows: ToolRow[] = tools.map(toolRow);
+  /** Each group's own photo (shown on its row; a tool's own photo shows on the tool) */
+  const groupImages: Record<string, string | null> = {};
+  for (const t of tools) groupImages[t.groupId] = t.group.image;
 
   const checkedOut = rows.filter((t) => t.checkout);
   const overdue    = checkedOut.filter((t) => new Date(t.checkout!.expectedReturn) < now);
@@ -68,14 +66,11 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
     { key: "needs-maintenance", label: "Needs maintenance" },
   ];
 
-  // Name = group: the picker lists the names in use; group sizes drive the rename prompt
-  const groups = toolGroups(rows);
-
   const filtered =
     view === "mine"              ? mine :
     view === "checked-out"       ? checkedOut :
     view === "overdue"           ? overdue :
-    view === "needs-maintenance" ? rows.filter((t) => ["NEEDS_REPAIR", "OUT_OF_SERVICE", "OUT_FOR_MAINTENANCE"].includes(t.condition)) :
+    view === "needs-maintenance" ? rows.filter((t) => NEEDS_MAINTENANCE.includes(t.condition)) :
     rows;
 
   return (
@@ -85,12 +80,13 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
         help="tools"
         subtitle={<>{rows.length} tools · {rows.length - checkedOut.length} in the shop</>}
         items={[
-          { kind: "action", place: "secondary", icon: "plus", label: "Add tool", action: "tools:add" },
+          !viewOnly && { kind: "action", place: "secondary", icon: "plus", label: "Add tool", action: "tools:add" },
           { kind: "link", place: "secondary", label: "Pack lists", href: "/tools/pack" },
           { kind: "link", place: "menu", label: "Locations", href: "/tools/locations" },
+          canEdit && { kind: "link", place: "menu", label: "Sub-categories", href: "/tools/subcategories" },
           { kind: "link", place: "primary", label: "Scan", href: "/tools/scan" },
         ]}
-        actions={<AddToolDialog names={groups.names} action="tools:add" />}
+        actions={!viewOnly && <AddToolDialog groups={options.groups} subcategories={options.subcategories} action="tools:add" />}
       />
 
       {/* Packing for a competition: anyone can help */}
@@ -110,6 +106,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
       <div className="flex gap-1 border-b border-(--color-border) overflow-x-auto">
         {views.map((v) => (
           <Link key={v.key ?? "all"} href={v.key ? `/tools?view=${v.key}` : "/tools"}
+            aria-current={view === v.key ? "page" : undefined}
             className={`px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
               view === v.key
                 ? "border-(--color-primary) text-(--color-primary)"
@@ -133,17 +130,20 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
           <p className="text-body text-(--color-text-secondary) mb-4">
             {view ? "Nothing here right now." : "No tools yet."}
           </p>
-          {!view && <AddToolDialog names={groups.names} />}
+          {!view && !viewOnly && <AddToolDialog groups={options.groups} subcategories={options.subcategories} />}
         </div>
       ) : (
         <ToolsClient
           tools={filtered}
+          folders={!view}
+          subcategories={options.subcategories}
+          groupImages={groupImages}
+          groups={options.groups}
           canEdit={canEdit}
           currentUserId={session.user.id}
           myCertNames={myCerts.map((c) => c.certName)}
           now={now.getTime()}
-          names={groups.names}
-          groupSizes={groups.sizes}
+          initialClosed={!view ? parseClosedFolders((await cookies()).get(CLOSED_TOOL_FOLDERS_COOKIE)?.value) : []}
         />
       )}
     </div>

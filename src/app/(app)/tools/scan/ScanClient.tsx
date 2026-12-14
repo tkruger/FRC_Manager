@@ -10,12 +10,23 @@ import { Field } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { checkoutToolAction, checkinToolAction } from "@/app/actions/tools";
 import { moveToolToLocationAction } from "@/app/actions/tool-locations";
+import { unitCount } from "@/lib/tools/folders";
 import { useViewOnly } from "@/components/access/ViewOnly";
+import { ZoomablePhoto } from "@/components/ui/PhotoViewer";
 
 interface ScannedTool {
   kind: "tool";
   id: string;
+  /** The tool group (Cordless drill) */
   name: string;
+  groupId: string;
+  /** The group's folder (Power tools) and sub-category */
+  folder: string;
+  subcategory: string | null;
+  /** The tool's own photo, else its group's */
+  image: string | null;
+  /** Set when the group needs a certification to check out */
+  certificationName: string | null;
   assetTag: string | null;
   condition: string;
   homeLocation: string | null;
@@ -29,7 +40,8 @@ interface ScannedLocation {
   id: string;
   name: string;
   code: string;
-  tools: { id: string; name: string; assetTag: string | null }[];
+  /** The tools that live here, by tool group */
+  groups: { id: string; name: string; folder: string; tools: { id: string; assetTag: string | null }[] }[];
 }
 
 /** Inventory stock (INV-0001): opens the item */
@@ -123,7 +135,7 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
     const fd = new FormData(e.currentTarget);
     startTransition(async () => {
       const result = await checkoutToolAction(tool.id, fd);
-      if (result.success) setActionDone(`✓ ${tool.name} checked out successfully.`);
+      if (result.success) setActionDone(`✓ ${tool.name}${tool.assetTag ? ` ${tool.assetTag}` : ""} checked out.`);
       else setActionError(result.error ?? "Checkout failed.");
     });
   }
@@ -231,12 +243,20 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
             <p className="text-h3 text-(--color-text-primary)">{location.name}</p>
             <p className="text-mono text-small text-(--color-text-secondary)">{location.code}</p>
           </div>
-          {location.tools.length > 0 ? (
+          {location.groups.length > 0 ? (
             <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
-              {location.tools.map((t) => (
-                <li key={t.id} className="flex justify-between gap-3 py-1.5 text-sm">
-                  <span className="text-(--color-text-primary)">{t.name}</span>
-                  <span className="font-mono text-xs text-(--color-text-secondary)">{t.assetTag ?? ""}</span>
+              {location.groups.map((g) => (
+                <li key={g.id} className="py-2 space-y-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <Link href={`/tools/groups/${g.id}`} className="min-w-0 truncate text-sm font-medium text-(--color-text-primary) hover:text-(--color-primary)">
+                      {g.name}
+                    </Link>
+                    <span className="shrink-0 text-small text-(--color-text-secondary)">{unitCount(g.tools.length)}</span>
+                  </div>
+                  <p className="text-small text-(--color-text-secondary)">
+                    {g.folder}
+                    {g.tools.some((t) => t.assetTag) && <> · <span className="font-mono text-xs">{g.tools.map((t) => t.assetTag ?? "no tag").join(", ")}</span></>}
+                  </p>
                 </li>
               ))}
             </ul>
@@ -258,9 +278,13 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
       <div className="space-y-4">
         {/* Tool summary */}
         <div className="card space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-h3 text-(--color-text-primary)">{tool.name}</p>
+          <div className="flex items-start gap-3">
+            {tool.image && (
+              <ZoomablePhoto src={tool.image} alt={tool.name} thumb className="h-16 w-16 shrink-0 rounded-md border border-(--color-border)" imgClassName="h-full w-full object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-small text-(--color-text-secondary)">{[tool.folder, tool.subcategory].filter(Boolean).join(" › ")}</p>
+              <p className="text-h3 text-(--color-text-primary)"><Link href={`/tools/groups/${tool.groupId}`} className="hover:text-(--color-primary)">{tool.name}</Link></p>
               {tool.assetTag && <p className="text-mono text-(--color-text-secondary)">{tool.assetTag}</p>}
               {tool.homeLocation && <p className="text-small text-(--color-text-secondary)">Lives in {tool.homeLocation}</p>}
             </div>
@@ -268,6 +292,10 @@ export function ScanClient({ locations }: { locations: LocationOption[] }) {
               {tool.available ? "Available" : tool.checkouts.length ? "Checked out" : "Unavailable"}
             </Badge>
           </div>
+          {tool.certificationName && (
+            <p className="text-small text-(--color-warning)">Needs {tool.certificationName} certification to check out.</p>
+          )}
+          <Link href={`/tools/${tool.id}`} className="inline-block text-small text-(--color-secondary) hover:underline">Open this tool →</Link>
         </div>
 
         {(actionError || lookupError) && (

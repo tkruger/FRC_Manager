@@ -30,6 +30,8 @@ export interface OrderItemRow {
   status:      ItemStatus;
   /** Where it goes when it arrives */
   destination: Destination;
+  /** Tools: the tool group its tools join (none picked: found by name, or made, when it arrives) */
+  toolGroup:   { id: string; name: string } | null;
   tracking:    {
     url: string | null; label: string | null; number: string | null; carrierName: string | null;
     /** Track123's status, its latest event, and when it's due or was delivered */
@@ -235,6 +237,14 @@ export function ItemsTable({ items, canTrack, canOverride, canChange = true, sho
                     {i.destination !== "NONE" && (
                       <span className="text-xs text-(--color-text-secondary)">
                         {i.status === "ARRIVED" ? "In" : "→"} {DESTINATION_LABELS[i.destination].toLowerCase()}
+                        {i.destination === "TOOLS" && i.toolGroup && (
+                          <>
+                            {" · "}
+                            {changing ? i.toolGroup.name : (
+                              <Link href={`/tools/groups/${i.toolGroup.id}`} className="text-(--color-secondary) hover:underline">{i.toolGroup.name}</Link>
+                            )}
+                          </>
+                        )}
                       </span>
                     )}
                     {i.importance !== "ROUTINE" && <Badge variant={IMPORTANCE_BADGE[i.importance] ?? "neutral"}>{i.importance.toLowerCase()}</Badge>}

@@ -289,6 +289,8 @@ model Team {
   nextOrderItemNumber Int @default(401)
   /// Inventory sub-categories (Gears, Belts, … under Mechanical)
   inventorySubcategories InventorySubcategory[]
+  toolGroups             ToolGroup[]
+  toolSubcategories      ToolSubcategory[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -442,6 +444,11 @@ model Tool {
   id                      String        @id @default(cuid())
   teamId                  String
   team                    Team          @relation(fields: [teamId], references: [id])
+  /// The kind of tool this unit is (Cordless drill). Name, folder, certification, maintenance
+  /// interval and cost belong to the group; the copies below are kept in step with it until
+  /// they're dropped
+  groupId                 String
+  group                   ToolGroup     @relation(fields: [groupId], references: [id], onDelete: Restrict)
   name                    String
   toolType                ToolType      @default(OTHER)
   manufacturer            String?
@@ -467,6 +474,58 @@ model Tool {
   checkouts       ToolCheckout[]
   maintenanceLogs ToolMaintenanceLog[]
   packEntries     PackEntry[]
+
+  @@index([groupId])
+}
+
+/// A kind of tool the team has (Cordless drill), filed in a folder (its type) and optionally a
+/// sub-category. Each physical unit is a Tool with its own asset tag.
+model ToolGroup {
+  id                      String           @id @default(cuid())
+  teamId                  String
+  team                    Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  /// Unique per team ignoring case (raw index on lower(name))
+  name                    String
+  /// The folder
+  toolType                ToolType         @default(OTHER)
+  subcategoryId           String?
+  subcategory             ToolSubcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  description             String?
+  /// Shown for every unit that has no photo of its own
+  image                   String?
+  requiresCertification   Boolean          @default(false)
+  certificationName       String?
+  maintenanceIntervalDays Int?
+  replacementCost         Float?
+  /// For ordering another
+  partNumber              String?
+  preferredVendor         String?
+  productUrl              String?
+  /// Every unit is retired
+  archived                Boolean          @default(false)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  tools             Tool[]
+  packListItems     PackListItem[]
+  purchaseLineItems PurchaseLineItem[]
+
+  @@index([teamId])
+  @@index([subcategoryId])
+}
+
+/// The team's sub-categories of each tool folder (Hex keys, Wrenches, … under Hand tools)
+model ToolSubcategory {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  toolType  ToolType
+  name      String
+  createdAt DateTime @default(now())
+
+  groups ToolGroup[]
+
+  @@unique([teamId, toolType, name])
 }
 
 /// A place tools live or travel in (shelf, cabinet, tote, competition case), with its own
@@ -491,7 +550,10 @@ model PackListItem {
   id        String   @id @default(cuid())
   teamId    String
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  /// A tool group (tool name): any tools with this name count toward it, by scanning
+  /// A tool group: any of its tools count toward the line, by scanning
+  toolGroupId String?
+  toolGroup   ToolGroup? @relation(fields: [toolGroupId], references: [id], onDelete: SetNull)
+  /// The group's name, kept in step until it's dropped (lines now go by toolGroupId)
   toolName  String?
   /// Anything else (battery cart, spare bumpers): ticked off by hand
   label     String?
@@ -503,6 +565,8 @@ model PackListItem {
   archivedAt DateTime?
 
   entries PackEntry[]
+
+  @@index([toolGroupId])
 }
 
 /// Packing for one competition. A checklist only: packing doesn't change a tool's status.
@@ -979,6 +1043,9 @@ model PurchaseLineItem {
   lineTotal        Float?
   baseItemId       String?
   baseItem         BaseInventoryItem? @relation(fields: [baseItemId], references: [id])
+  /// Tools: the tool group its units join when it arrives (else found by name, or made new)
+  toolGroupId      String?
+  toolGroup        ToolGroup?     @relation(fields: [toolGroupId], references: [id], onDelete: SetNull)
   /// Budget category for this item; null = the order's category
   budgetCategory   BudgetCategoryType?
   goesOnRobotBom   Boolean        @default(false)

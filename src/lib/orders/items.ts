@@ -12,12 +12,15 @@ import { after } from "next/server";
 import { parseTrackingInput } from "./tracking-number";
 import { registerPackage } from "./packages";
 import { allocateToolTags } from "@/lib/tool-tags";
+import { findOrCreateGroup, GROUP_COPIED_SELECT, syncGroupCopies, unitCopies } from "@/lib/tools/groups";
+import { DEFAULT_TOOL_TYPE } from "@/lib/tools/folders";
 
 type Tx = Prisma.TransactionClient;
 
 const ITEM_SELECT = {
   id: true, requestId: true, orderNumber: true, name: true, partNumber: true, vendorName: true,
   quantity: true, unitCost: true, subTeam: true, status: true, baseItemId: true, destination: true,
+  vendorProductUrl: true, toolGroupId: true,
   request: { select: { seasonId: true, title: true } },
 } as const;
 
@@ -129,9 +132,9 @@ export async function markArrived(teamId: string, actor: Actor, itemIds: string[
         await tx.purchaseLineItem.update({ where: { id: item.id }, data: { ...arrived, baseItemId: stocked.id } });
         note = `${item.quantity} ${stocked.created ? "added to inventory as a new item" : "added to inventory stock"}`;
       } else if (item.destination === "TOOLS") {
-        const tags = await addTools(tx, teamId, item);
-        await tx.purchaseLineItem.update({ where: { id: item.id }, data: arrived });
-        note = `added to tools as ${tags.join(", ")}`;
+        const added = await addTools(tx, teamId, item);
+        await tx.purchaseLineItem.update({ where: { id: item.id }, data: { ...arrived, toolGroupId: added.groupId } });
+        note = `added to tools as ${added.tags.join(", ")} (${added.groupName})`;
       } else {
         await tx.purchaseLineItem.update({ where: { id: item.id }, data: arrived });
         note = "not added to inventory or tools";
@@ -153,20 +156,55 @@ const CATEGORY_BY_SUBTEAM: Partial<Record<string, ItemCategory>> = {
 /** Most tools made from one order item (a bigger quantity is surely a typo or not tools) */
 const MAX_TOOLS_PER_ITEM = 50;
 
-/** An arrived item that's tools: one tool per unit, each with the next TOOL-#### tag */
+/**
+ * An arrived item that's tools: one tool per unit, each with the next TOOL-#### tag, in the item's
+ * tool group — the one picked on the order, else the group with the item's name (ignoring case and
+ * spacing), else a new group in Other named after the item. Ordering details the group is missing
+ * (part number, vendor, link, cost) are filled in from the item, so "Order another" has them.
+ */
 async function addTools(tx: Tx, teamId: string, item: Awaited<ReturnType<typeof teamItems>>[number]) {
   const count = Math.min(MAX_TOOLS_PER_ITEM, Math.max(1, Math.round(item.quantity)));
+  const fromItem = {
+    partNumber:      item.partNumber?.trim() || null,
+    preferredVendor: item.vendorName?.trim() || null,
+    productUrl:      item.vendorProductUrl?.trim() || null,
+    replacementCost: item.unitCost ?? null,
+  };
+
+  const picked = item.toolGroupId
+    ? await tx.toolGroup.findFirst({ where: { id: item.toolGroupId, teamId }, select: { id: true } })
+    : null;
+  const groupId = picked?.id
+    ?? (await findOrCreateGroup(tx, teamId, { name: item.name, toolType: DEFAULT_TOOL_TYPE, ...fromItem })).id;
+
+  // Fill in only what the group doesn't have yet (the team's own settings win)
+  const before = await tx.toolGroup.findUniqueOrThrow({
+    where:  { id: groupId },
+    select: { archived: true, partNumber: true, preferredVendor: true, productUrl: true, replacementCost: true },
+  });
+  const blanks = Object.fromEntries(
+    (Object.keys(fromItem) as (keyof typeof fromItem)[])
+      .filter((k) => before[k] == null && fromItem[k] != null)
+      .map((k) => [k, fromItem[k]]),
+  ) as Partial<typeof fromItem>;
+  // New units are in use, so the group is too
+  if (Object.keys(blanks).length || before.archived) {
+    await tx.toolGroup.update({ where: { id: groupId }, data: { ...blanks, archived: false } });
+  }
+  // Its units carry a copy of the replacement cost
+  if (blanks.replacementCost != null) await syncGroupCopies(tx, groupId);
+
+  const group = await tx.toolGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_COPIED_SELECT });
   const tags = await allocateToolTags(tx, teamId, count);
   await tx.tool.createMany({
     data: tags.map((assetTag) => ({
-      teamId, assetTag,
-      name:            item.name,
-      model:           item.partNumber,
-      replacementCost: item.unitCost,
-      notes:           `Added when order item ${itemRef(item)} arrived ("${item.request.title}")${item.vendorName ? ` from ${item.vendorName}` : ""}.`,
+      teamId, assetTag, groupId,
+      ...unitCopies(group),
+      model: item.partNumber,
+      notes: `Added when order item ${itemRef(item)} arrived ("${item.request.title}")${item.vendorName ? ` from ${item.vendorName}` : ""}.`,
     })),
   });
-  return tags;
+  return { tags, groupId, groupName: group.name };
 }
 
 /** Add an arrived item's quantity to inventory, finding or creating the inventory item. */

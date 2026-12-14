@@ -71,10 +71,10 @@ export async function loadAudit(teamId: string, r: AuditRange, changeLimit: numb
         OR: [{ checkedOutAt: { gte: r.start, lt: r.end } }, { returnedAt: { gte: r.start, lt: r.end } }],
       },
       include: {
-        tool: { select: { name: true, assetTag: true } },
+        tool: { select: { assetTag: true, group: { select: { name: true } } } },
         user: { select: { name: true } },
       },
-    }),
+    }).then((rows) => rows.map((c) => ({ ...c, tool: { name: c.tool.group.name, assetTag: c.tool.assetTag } }))), // the tool group's name
     !r.showSafety ? [] : prisma.safetyIncident.findMany({
       // Incident dates are calendar days (stored at UTC midnight)
       where:   { reportedBy: { teamId }, incidentDate: { gte: new Date(r.from), lt: new Date(addDays(r.to, 1)) } },

@@ -13,12 +13,12 @@ import { definitionFor, canEditOrder, canResubmitOrder, resubmitWorkflow, type A
 import { DESTINATION_LABELS, highestImportance, itemRef, type Importance } from "./constants";
 import { assignItemNumbers } from "./numbers";
 import { syncOrders } from "./items";
-import type { NewItem } from "./create";
+import { teamToolGroups, type NewItem } from "./create";
 import { notifyUsers } from "@/lib/notify/deliver";
 
 export type EditedItem = NewItem & { id?: string };
 
-const EDITABLE_FIELDS = ["name", "vendorName", "partNumber", "vendorProductUrl", "unitCost", "quantity", "subTeam", "importance", "reasoning", "notes", "budgetCategory", "destination"] as const;
+const EDITABLE_FIELDS = ["name", "vendorName", "partNumber", "vendorProductUrl", "unitCost", "quantity", "subTeam", "importance", "reasoning", "notes", "budgetCategory", "destination", "toolGroupId"] as const;
 
 export async function editOrder(input: {
   actor:     Actor;
@@ -38,7 +38,7 @@ export async function editOrder(input: {
       id: true, title: true, status: true, currentStepKey: true, workflowDefinitionId: true, budgetCategory: true, requestedById: true,
       lineItems: { select: { id: true, orderNumber: true, status: true, name: true, vendorName: true, partNumber: true,
         vendorProductUrl: true, unitCost: true, quantity: true, subTeam: true, importance: true, reasoning: true,
-        notes: true, baseItemId: true, budgetCategory: true, destination: true } },
+        notes: true, baseItemId: true, budgetCategory: true, destination: true, toolGroupId: true } },
     },
   });
   if (!order) return { success: false, error: "Order not found." };
@@ -79,6 +79,8 @@ export async function editOrder(input: {
   if (removedLocked) return { success: false, error: `${itemRef(removedLocked)} ${removedLocked.name} ${lockWord(removedLocked)}, so it can't be removed.` };
   if (isReceived && items.some((i) => !i.id)) return { success: false, error: "This order is complete — start a new order for more items." };
   const removed = order.lineItems.filter((l) => !keptIds.has(l.id));
+  // Tool groups picked for tools items, and the ones they had (for the history)
+  const toolGroups = await teamToolGroups(actor.teamId, [...items.map((i) => i.toolGroupId), ...order.lineItems.map((l) => l.toolGroupId)]);
   // New items join where the order is: still waiting on approval, or already approved
   const newStatus = order.status === "SUBMITTED" || resubmit ? "QUEUED" : "TO_ORDER";
 
@@ -121,10 +123,14 @@ export async function editOrder(input: {
         budgetCategory:   (i.budgetCategory && i.budgetCategory !== budgetCategory ? i.budgetCategory : null) as BudgetCategoryType | null,
         // Not sent: keep what it was (a new item goes nowhere). Arrived: it's already where it went
         destination:      (i.id && (existing.get(i.id)!.status === "ARRIVED" || !i.destination) ? existing.get(i.id)!.destination : i.destination ?? "NONE") as ItemDestination,
+        toolGroupId:      null as string | null,
       };
+      // Tools only. Arrived: the group its tools went into. A group that's gone: found by name on arrival
+      data.toolGroupId = i.id && existing.get(i.id)!.status === "ARRIVED" ? existing.get(i.id)!.toolGroupId
+        : data.destination === "TOOLS" && i.toolGroupId && toolGroups.has(i.toolGroupId) ? i.toolGroupId : null;
       if (i.id) {
         const before = existing.get(i.id)!;
-        const diffs = EDITABLE_FIELDS.filter((f) => (before[f] ?? null) !== (data[f] ?? null)).map((f) => describe(f, before[f], data[f]));
+        const diffs = EDITABLE_FIELDS.filter((f) => (before[f] ?? null) !== (data[f] ?? null)).map((f) => describe(f, before[f], data[f], toolGroups));
         if (diffs.length) {
           await tx.purchaseLineItem.update({ where: { id: i.id }, data });
           changedItems.push(`${itemRef(before)} ${before.name}: ${diffs.join(", ")}`);
@@ -189,12 +195,12 @@ export async function editOrder(input: {
 const FIELD_LABELS: Record<(typeof EDITABLE_FIELDS)[number], string> = {
   name: "name", vendorName: "vendor", partNumber: "part number", vendorProductUrl: "link", unitCost: "unit price",
   quantity: "quantity", subTeam: "sub-team", importance: "importance", reasoning: "reasoning", notes: "notes", budgetCategory: "budget category",
-  destination: "when it arrives",
+  destination: "when it arrives", toolGroupId: "tool group",
 };
 const money = (v: unknown) => `$${Number(v).toFixed(2)}`;
 
-/** "quantity 4 → 6", "unit price $3.00 → $3.50", "notes changed" */
-function describe(field: (typeof EDITABLE_FIELDS)[number], from: unknown, to: unknown): string {
+/** "quantity 4 → 6", "unit price $3.00 → $3.50", "notes changed", "tool group none → Cordless drill" */
+function describe(field: (typeof EDITABLE_FIELDS)[number], from: unknown, to: unknown, toolGroups: Map<string, string>): string {
   const label = FIELD_LABELS[field];
   if (field === "reasoning" || field === "notes" || field === "vendorProductUrl") {
     return from == null || from === "" ? `${label} added` : to == null || to === "" ? `${label} removed` : `${label} changed`;
@@ -204,6 +210,7 @@ function describe(field: (typeof EDITABLE_FIELDS)[number], from: unknown, to: un
     if (field === "unitCost") return money(v);
     if (field === "budgetCategory") return BUDGET_CATEGORY_LABELS[v as BudgetCategoryType] ?? String(v);
     if (field === "destination") return DESTINATION_LABELS[v as ItemDestination] ?? String(v);
+    if (field === "toolGroupId") return toolGroups.has(String(v)) ? `"${toolGroups.get(String(v))}"` : "a tool group";
     if (field === "importance" || field === "subTeam") return String(v).charAt(0) + String(v).slice(1).toLowerCase().replace(/_/g, " ");
     return field === "quantity" ? String(v) : `"${String(v)}"`;
   };

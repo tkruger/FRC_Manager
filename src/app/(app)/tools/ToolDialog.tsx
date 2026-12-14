@@ -1,18 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import Link from "next/link";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { cn, formatCurrency } from "@/lib/utils";
-import { retireToolAction } from "@/app/actions/tools";
+import { toolTypeLabel } from "@/lib/tools/folders";
 import { CheckoutForm } from "./[id]/CheckoutForm";
 import { EditToolForm } from "./[id]/EditToolForm";
 import { BarcodePanel } from "./[id]/BarcodePanel";
 import { ToolImageUploadPanel } from "./[id]/ToolImageUploadPanel";
+import { RetireToolButton } from "./[id]/RetireToolButton";
+import { conditionLabel, groupSettingLines, shortDate, spaceLabel } from "./[id]/unit-labels";
 import { CheckinButton } from "./CheckinButton";
-import { CONDITION_BADGE, isAvailable, type ToolRow } from "./tool-helpers";
+import { CONDITION_BADGE, isAvailable, type GroupOption, type ToolRow } from "./tool-helpers";
 import { useViewOnly } from "@/components/access/ViewOnly";
 import { ZoomablePhoto } from "@/components/ui/PhotoViewer";
 
@@ -25,44 +26,57 @@ interface Props {
   currentUserId: string;
   hasCert:       boolean;
   onClose:       () => void;
-  names?:        string[];
-  groupSize?:    number;
+  /** The team's tool groups (loadGroupOptions), for moving the tool to another in Edit */
+  groups?:       GroupOption[];
+  /** A retired tool: shown with Restore (editors) instead of Check out */
+  retired?:      boolean;
 }
 
 /** Everything about one physical tool, in a window over the tools list. */
-export function ToolDialog({ tool, initialTab, canEdit, currentUserId, hasCert, onClose, names = [], groupSize = 1 }: Props) {
-  const router = useRouter();
+export function ToolDialog({ tool, initialTab, canEdit, currentUserId, hasCert, onClose, groups, retired = false }: Props) {
   const viewOnly = useViewOnly();
-  const available = isAvailable(tool) && !viewOnly;
+  const available = isAvailable(tool) && !viewOnly && !retired;
   const tabs: { id: ToolTab; label: string }[] = [
     { id: "details", label: "Details" },
     ...(available ? [{ id: "checkout" as const, label: "Check out" }] : []),
-    ...(canEdit ? [{ id: "edit" as const, label: "Edit" }] : []),
+    ...(canEdit && !retired ? [{ id: "edit" as const, label: "Edit" }] : []),
   ];
   const [tab, setTab] = useState<ToolTab>(tabs.some((t) => t.id === initialTab) ? initialTab : "details");
-  const [retiring, startRetire] = useTransition();
 
   const c = tool.checkout;
-  const meta = [
-    { label: "Asset tag",    value: tool.assetTag ?? "—" },
-    { label: "Type",         value: tool.toolType.replace(/_/g, " ").toLowerCase() },
-    { label: "Location",     value: tool.homeLocation ?? "—" },
-    { label: "Space",        value: tool.space.replace(/_/g, " ").toLowerCase() },
-    { label: "Manufacturer", value: tool.manufacturer ?? "—" },
-    { label: "Model",        value: tool.model ?? "—" },
-    { label: "Replacement",  value: tool.replacementCost ? formatCurrency(tool.replacementCost) : "—" },
-    { label: "Maintenance",  value: tool.maintenanceIntervalDays ? `Every ${tool.maintenanceIntervalDays} days` : "—" },
+  const label = `${tool.name}${tool.assetTag ? ` ${tool.assetTag}` : ""}`;
+  const own = [
+    { label: "Asset tag",     value: tool.assetTag ?? "—" },
+    { label: "Serial number", value: tool.serialNumber ?? "—" },
+    { label: "Home location", value: tool.homeLocation ?? "—" },
+    { label: "Space",         value: spaceLabel(tool.space) },
+    { label: "Manufacturer",  value: tool.manufacturer ?? "—" },
+    { label: "Model",         value: tool.model ?? "—" },
+  ];
+  const fromGroup = [
+    { label: "Folder", value: `${toolTypeLabel(tool.toolType)}${tool.subcategoryName ? ` › ${tool.subcategoryName}` : ""}` },
+    ...groupSettingLines(tool, formatCurrency),
   ];
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={tool.assetTag ? `${tool.name} · ${tool.assetTag}` : tool.name} className="sm:max-w-xl">
         <div className="space-y-4">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-small">
+            <Link href={`/tools/groups/${tool.groupId}`} className="font-medium text-(--color-secondary) hover:underline">
+              All {tool.name} tools →
+            </Link>
+            <Link href={`/tools/${tool.id}`} className="text-(--color-text-secondary) hover:text-(--color-text-primary) hover:underline">
+              Open this tool&apos;s page
+            </Link>
+          </p>
+
           {tabs.length > 1 && (
-            <div role="tablist" className="flex gap-1 border-b border-(--color-border)">
+            <div role="tablist" aria-label="Tool" className="flex gap-1 border-b border-(--color-border)">
               {tabs.map((t) => (
                 <button
                   key={t.id}
+                  type="button"
                   role="tab"
                   aria-selected={tab === t.id}
                   onClick={() => setTab(t.id)}
@@ -79,49 +93,74 @@ export function ToolDialog({ tool, initialTab, canEdit, currentUserId, hasCert, 
             </div>
           )}
 
-          <div className="max-h-[65vh] overflow-y-auto pr-1 space-y-4">
+          <div className="space-y-4">
             {tab === "details" && (
               <>
                 {tool.image && (
-                  <ZoomablePhoto src={tool.image} alt={tool.name}
-                    className="w-full aspect-video rounded-lg bg-(--color-surface-overlay) max-h-48" imgClassName="w-full h-full object-cover" />
+                  <figure className="space-y-1">
+                    <ZoomablePhoto src={tool.image} alt={tool.name}
+                      className="w-full aspect-video rounded-lg bg-(--color-surface-overlay) max-h-48" imgClassName="w-full h-full object-cover" />
+                    {!tool.ownImage && <figcaption className="text-small text-(--color-text-secondary)">The tool group&apos;s photo</figcaption>}
+                  </figure>
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  <Badge variant={CONDITION_BADGE[tool.condition] ?? "neutral"}>{tool.condition.replace(/_/g, " ").toLowerCase()}</Badge>
-                  <Badge variant={available ? "success" : "danger"}>{available ? "Available" : c ? "Checked out" : "Unavailable"}</Badge>
-                  {tool.requiresCertification && <Badge variant="warning">{tool.certificationName ?? "Cert required"}</Badge>}
+                  {retired && <Badge variant="neutral">Retired</Badge>}
+                  <Badge variant={CONDITION_BADGE[tool.condition] ?? "neutral"}>{conditionLabel(tool.condition)}</Badge>
+                  {!retired && <Badge variant={available ? "success" : "danger"}>{available ? "Available" : c ? "Checked out" : "Unavailable"}</Badge>}
+                  {tool.requiresCertification && <Badge variant="warning">{tool.certificationName ?? "Certification needed"}</Badge>}
                 </div>
 
                 {c && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--color-border) px-3 py-2">
                     <p className="text-sm text-(--color-text-primary)">
-                      Checked out by <b>{c.userId === currentUserId ? "you" : c.userName}</b>, due{" "}
-                      {new Date(c.expectedReturn).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      Checked out by <b>{c.userId === currentUserId ? "you" : c.userName}</b>, due {shortDate(c.expectedReturn)}
                     </p>
-                    {(c.userId === currentUserId || canEdit) && (
-                      <CheckinButton checkoutId={c.id} toolName={`${tool.name} ${tool.assetTag ?? ""}`.trim()} />
-                    )}
+                    {(c.userId === currentUserId || canEdit) && <CheckinButton checkoutId={c.id} toolName={label} />}
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  {meta.map((m) => (
-                    <div key={m.label} className="rounded-md bg-(--color-surface-overlay) px-3 py-2">
-                      <p className="text-label text-(--color-text-secondary)">{m.label}</p>
-                      <p className="text-sm font-medium text-(--color-text-primary) mt-0.5">{m.value}</p>
+                <dl className="grid grid-cols-2 gap-2">
+                  {own.map((m) => (
+                    <div key={m.label} className="min-w-0 rounded-md bg-(--color-surface-overlay) px-3 py-2">
+                      <dt className="text-label text-(--color-text-secondary)">{m.label}</dt>
+                      <dd className="mt-0.5 break-words text-sm font-medium text-(--color-text-primary)">{m.value}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
+
+                <section className="rounded-md border border-(--color-border) px-3 py-2" aria-labelledby={`group-settings-${tool.id}`}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 id={`group-settings-${tool.id}`} className="text-label font-semibold uppercase tracking-wide text-(--color-text-secondary)">Set on the tool group</h3>
+                    {canEdit && (
+                      <Link href={`/tools/groups/${tool.groupId}`} className="text-small font-medium text-(--color-secondary) hover:underline">Change</Link>
+                    )}
+                  </div>
+                  <dl className="mt-1 divide-y divide-(--color-border)">
+                    {fromGroup.map((m) => (
+                      <div key={m.label} className="flex justify-between gap-3 py-1.5">
+                        <dt className="text-small text-(--color-text-secondary)">{m.label}</dt>
+                        <dd className="min-w-0 break-words text-right text-sm text-(--color-text-primary)">{m.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
 
                 {tool.notes && (
                   <div>
                     <p className="text-label text-(--color-text-secondary) mb-1">Notes</p>
-                    <p className="text-sm text-(--color-text-primary) whitespace-pre-wrap">{tool.notes}</p>
+                    <p className="text-sm text-(--color-text-primary) whitespace-pre-wrap break-words">{tool.notes}</p>
                   </div>
                 )}
 
                 <BarcodePanel toolId={tool.id} toolName={tool.name} assetTag={tool.assetTag} />
+
+                {retired && canEdit && !viewOnly && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--color-border) pt-4">
+                    <p className="text-small text-(--color-text-secondary)">This tool is retired. Restore it to put it back in use.</p>
+                    <RetireToolButton toolId={tool.id} label={label} retired onDone={onClose} />
+                  </div>
+                )}
               </>
             )}
 
@@ -137,26 +176,15 @@ export function ToolDialog({ tool, initialTab, canEdit, currentUserId, hasCert, 
 
             {tab === "edit" && canEdit && (
               <>
-                <ToolImageUploadPanel toolId={tool.id} currentImageUrl={tool.image} />
-                <EditToolForm tool={tool} names={names} groupSize={groupSize} />
+                <ToolImageUploadPanel toolId={tool.id} ownImageUrl={tool.ownImage ? tool.image : null} groupImageUrl={tool.ownImage ? undefined : tool.image} />
+                <EditToolForm key={tool.groupId} groups={groups} tool={{
+                  id: tool.id, groupId: tool.groupId, name: tool.name, assetTag: tool.assetTag, serialNumber: tool.serialNumber,
+                  manufacturer: tool.manufacturer, model: tool.model, homeLocation: tool.homeLocation, space: tool.space,
+                  condition: tool.condition, notes: tool.notes,
+                }} />
                 <div className="border-t border-(--color-border) pt-4 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-small text-(--color-text-secondary)">Lost, broken or sold? Retiring hides this tool but keeps its history.</p>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={retiring || !!c}
-                    title={c ? "Check it in first" : undefined}
-                    onClick={() => {
-                      if (!confirm(`Retire ${tool.name} ${tool.assetTag ?? ""}?`)) return;
-                      startRetire(async () => {
-                        await retireToolAction(tool.id);
-                        onClose();
-                        router.refresh();
-                      });
-                    }}
-                  >
-                    Retire tool
-                  </Button>
+                  <RetireToolButton toolId={tool.id} label={label} retired={false} checkedOut={!!c} onDone={onClose} />
                 </div>
               </>
             )}

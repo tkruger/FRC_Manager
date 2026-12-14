@@ -1,99 +1,76 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createToolAction } from "@/app/actions/tools";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { ToolImageCapture } from "@/components/ui/ToolImageCapture";
-import { ToolNamePicker } from "../ToolNamePicker";
+import { unitCount } from "@/lib/tools/folders";
+import { ToolGroupPicker } from "../ToolGroupPicker";
+import { UnitFields } from "../[id]/UnitFields";
+import type { GroupOption, SubcategoryOption } from "../tool-helpers";
 
-const TYPE_OPTS = [
-  { value: "POWER_TOOL",          label: "Power Tool" },
-  { value: "HAND_TOOL",           label: "Hand Tool" },
-  { value: "MEASUREMENT",         label: "Measurement" },
-  { value: "SAFETY_EQUIPMENT",    label: "Safety Equipment" },
-  { value: "ELECTRICAL_TEST",     label: "Electrical Test" },
-  { value: "FABRICATION_MACHINE", label: "Fabrication Machine" },
-  { value: "PRINTER_3D",          label: "3D Printer" },
-  { value: "OTHER",               label: "Other" },
-];
-
-const SPACE_OPTS = [
-  { value: "SHOP_ONLY",             label: "Shop only" },
-  { value: "TRAVELS_TO_COMPETITION",label: "Travels to competition" },
-  { value: "COMPETITION_ONLY",      label: "Competition only" },
-];
-
-const CONDITION_OPTS = [
-  { value: "EXCELLENT", label: "Excellent" },
-  { value: "GOOD",      label: "Good" },
-  { value: "FAIR",      label: "Fair" },
-];
-
-export function NewToolForm({ onClose, names = [] }: { onClose?: () => void; names?: string[] } = {}) {
+/**
+ * Add tools: pick their tool group (or set up a new one), then what each tool has of its own.
+ * On success it goes to the group's page.
+ */
+export function NewToolForm({ groups, subcategories, defaultGroupId, onClose }: {
+  groups: GroupOption[];
+  subcategories: SubcategoryOption[];
+  /** Start with this group picked (/tools/new?group=…) */
+  defaultGroupId?: string;
+  /** In a dialog: close it (instead of going back) */
+  onClose?: () => void;
+}) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createToolAction, null);
+  const [choice, setChoice] = useState<string | null>(() =>
+    defaultGroupId && groups.some((g) => g.id === defaultGroupId) ? defaultGroupId : groups.length === 0 ? "new" : null);
+  const [missingGroup, setMissingGroup] = useState(false);
 
+  // Once per save (the dialog's onClose is a new function each time it draws)
+  const handled = useRef(state);
   useEffect(() => {
-    if (state?.success) {
-      if (onClose) { onClose(); router.refresh(); }
-      else router.push("/tools");
-    }
+    if (handled.current === state || !state?.success || !state.groupId) return;
+    handled.current = state;
+    toast.success(`Added ${unitCount(state.created ?? 1)}`);
+    onClose?.();
+    router.push(`/tools/groups/${state.groupId}`);
   }, [state, router, onClose]);
 
+  // Sent by hand so a failed save keeps what was typed
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!choice) { setMissingGroup(true); return; }
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => action(fd));
+  }
+
   return (
-    <form action={action} className="space-y-5">
-      {state && !state.success && (
-        <div className="rounded-md bg-(--color-danger)/10 border border-(--color-danger)/20 px-4 py-3 text-sm text-(--color-danger)">{state.error}</div>
-      )}
+    <form onSubmit={submit} className="space-y-6">
+      <ToolGroupPicker groups={groups} subcategories={subcategories} defaultGroupId={defaultGroupId} invalid={missingGroup}
+        onChange={(c) => { setChoice(c); if (c) setMissingGroup(false); }} />
 
-      <ToolNamePicker names={names} />
-      <div className="grid grid-cols-2 gap-4">
-        <Select label="Type" name="toolType" options={TYPE_OPTS} defaultValue="OTHER" />
-        <Select label="Space" name="space" options={SPACE_OPTS} defaultValue="SHOP_ONLY" />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Manufacturer" name="manufacturer" placeholder="DeWalt" />
-        <Field label="Model" name="model" placeholder="DCD791D2" />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="How many to add" name="count" type="number" min="1" max="50" defaultValue={1}
-          hint="Each becomes its own tool with its own tag" />
-        <Field label="Asset tag" name="assetTag" placeholder="Auto: TOOL-0001"
-          hint="Blank = next number. With several, -1, -2… is added" />
-      </div>
-      <Field label="Home location" name="homeLocation" placeholder='e.g. Red Toolbox — Top Drawer' />
-      <Select label="Condition" name="condition" options={CONDITION_OPTS} defaultValue="GOOD" />
-
-      <div className="border-t border-(--color-border) pt-4 space-y-3">
-        <p className="text-label font-medium text-(--color-text-secondary) uppercase tracking-wide">Certification</p>
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" name="requiresCertification" className="rounded" />
-          <span className="text-sm text-(--color-text-primary)">Requires safety certification to check out</span>
-        </label>
-        <Field label="Certification name" name="certificationName" placeholder='e.g. Drill Press Safety' />
-      </div>
-
-      <div className="border-t border-(--color-border) pt-4 space-y-3">
-        <p className="text-label font-medium text-(--color-text-secondary) uppercase tracking-wide">Maintenance</p>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Interval (days)" name="maintenanceIntervalDays" type="number" placeholder="90" />
-          <Field label="Replacement cost ($)" name="replacementCost" type="number" step="0.01" placeholder="0.00" />
+      <section className="space-y-4 border-t border-(--color-border) pt-5" aria-labelledby="new-tool-units">
+        <div>
+          <h3 id="new-tool-units" className="text-sm font-semibold text-(--color-text-primary)">The tools</h3>
+          <p className="text-small text-(--color-text-secondary)">What each one has of its own. Add several at once if they&apos;re the same.</p>
         </div>
-        <Textarea label="Notes" name="notes" rows={2} placeholder="Special instructions, quirks..." />
-      </div>
+        <UnitFields adding />
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium text-(--color-text-primary)">Photo <span className="font-normal text-(--color-text-secondary)">(optional)</span></p>
+          <ToolImageCapture name="imageUrl" />
+          <p className="text-small text-(--color-text-secondary)">A group without a photo uses this one for all its tools.</p>
+        </div>
+      </section>
 
-      <div className="border-t border-(--color-border) pt-4 space-y-3">
-        <p className="text-label font-medium text-(--color-text-secondary) uppercase tracking-wide">Photo</p>
-        <ToolImageCapture name="imageUrl" />
-      </div>
-
-      <div className="flex gap-3 pt-2">
-        <Button type="submit" isLoading={pending}>Add tool</Button>
-        <Button type="button" variant="outline" onClick={() => onClose ? onClose() : router.back()}>Cancel</Button>
+      {state && !state.success && (
+        <p role="alert" className="rounded-md border border-(--color-danger)/20 bg-(--color-danger)/10 px-4 py-3 text-sm text-(--color-danger)">{state.error}</p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" isLoading={pending}>Add tools</Button>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => onClose ? onClose() : router.back()}>Cancel</Button>
       </div>
     </form>
   );

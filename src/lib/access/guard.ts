@@ -31,8 +31,8 @@ const ALLOWED = new Set([
 ]);
 
 /** What an account that isn't approved yet may change: the above, plus what asking to join
- *  writes — a new team (with its starting sub-categories) and parent links */
-const ALLOWED_BEFORE_APPROVAL = new Set([...ALLOWED, "Team", "InventorySubcategory", "ParentLink"]);
+ *  writes — a new team (with its starting inventory and tool sub-categories) and parent links */
+const ALLOWED_BEFORE_APPROVAL = new Set([...ALLOWED, "Team", "InventorySubcategory", "ToolSubcategory", "ParentLink"]);
 
 /** Single fields they may change on otherwise read-only models: scanning a tool into a location */
 const ALLOWED_FIELDS: Record<string, string[]> = {

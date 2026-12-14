@@ -7,13 +7,14 @@ import { definitionFor, canEditOrder, canResubmitOrder } from "@/lib/workflow/en
 import { itemRef } from "@/lib/orders/constants";
 import { OrderForm } from "../../new/OrderForm";
 import { unusedBudgetCategories } from "@/lib/budget-unused";
+import { loadGroupOptions } from "@/lib/tools/groups";
 
 export default async function EditOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
 
-  const [order, vendors] = await Promise.all([
+  const [order, vendors, { groups: toolGroups }] = await Promise.all([
     prisma.purchaseRequest.findFirst({
       where:  { id, season: { teamId: session.user.teamId } },
       select: {
@@ -22,7 +23,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         lineItems: {
           orderBy: [{ orderNumber: "asc" }, { id: "asc" }],
           select: { id: true, orderNumber: true, status: true, name: true, vendorName: true, partNumber: true,
-            vendorProductUrl: true, unitCost: true, quantity: true, subTeam: true, importance: true, reasoning: true, notes: true, budgetCategory: true, destination: true },
+            vendorProductUrl: true, unitCost: true, quantity: true, subTeam: true, importance: true, reasoning: true, notes: true, budgetCategory: true, destination: true, toolGroupId: true },
         },
       },
     }),
@@ -31,6 +32,8 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       orderBy: [{ preferred: "desc" }, { name: "asc" }],
       select:  { name: true },
     }),
+    // Tools items pick the tool group their tools join (retired ones too: arrived tools may be in one)
+    loadGroupOptions(prisma, session.user.teamId, { includeArchived: true }),
   ]);
   if (!order) notFound();
 
@@ -66,6 +69,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
       <OrderForm
         vendors={vendors.map((v) => v.name)}
         unusedCategories={await unusedBudgetCategories(session.user.teamId)}
+        toolGroups={toolGroups}
         edit={{
           requestId: order.id,
           name:      order.title,
@@ -87,6 +91,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
             notes:      l.notes ?? "",
             budgetCategory: l.budgetCategory ?? "",
             destination: l.destination,
+            toolGroupId: l.toolGroupId ?? "",
           })),
           locked: [],
           resubmit,

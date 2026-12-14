@@ -39,8 +39,9 @@ async function addToDraft(session: Session, draftId: string | null, name: string
     link: i.link ?? "", vendorName: i.vendorName ?? "", name: i.name, partNumber: i.partNumber ?? "",
     unitCost: i.unitCost != null ? String(i.unitCost) : "", quantity: String(i.quantity), subTeam: i.subTeam ?? "",
     importance: i.importance ?? "ROUTINE", reasoning: i.reasoning ?? "", notes: "", budgetCategory: "",
-    // Ordered from inventory: it restocks it
-    destination: i.baseItemId ? "INVENTORY" : "",
+    // Ordered from inventory: it restocks it. Ordered from a tool group: more of its tools
+    destination: i.destination ?? (i.baseItemId ? "INVENTORY" : ""),
+    toolGroupId: i.toolGroupId ?? "",
   }));
   if (draftId) {
     const draft = await prisma.orderDraft.findFirst({ where: { id: draftId, teamId: session.user.teamId!, ...editableDrafts(session.user.id) }, select: { id: true, name: true, items: true } });
@@ -78,9 +79,11 @@ const LineItemSchema = z.object({
   quantity:         z.coerce.number().positive(),
   unitCost:         z.coerce.number().min(0).optional(),
   baseItemId:       z.string().max(300).optional(),
+  /** Ordered from a tool group ("Order another"): more of its tools when it arrives */
+  toolGroupId:      z.string().max(300).optional(),
 });
 
-/** Order an inventory item (Low stock / Order queue "Order" button). */
+/** Order an inventory item (Low stock / Order queue "Order" button), or another of a tool group's tools. */
 export async function createPurchaseRequestAction(
   _prev: PurchaseRequestState | null,
   formData: FormData
@@ -106,12 +109,14 @@ export async function createPurchaseRequestAction(
       quantity:         formData.get(`lineItem_${i}_quantity`),
       unitCost:         formData.get(`lineItem_${i}_unitCost`) || undefined,
       baseItemId:       formData.get(`lineItem_${i}_baseItemId`) || undefined,
+      toolGroupId:      formData.get(`lineItem_${i}_toolGroupId`) || undefined,
     });
-    if (!li.success) continue;
+    if (!li.success) return { success: false, error: issueMessage(li.error) };
     items.push({
       name: li.data.name, partNumber: li.data.partNumber, link: li.data.vendorProductUrl,
       vendorName: li.data.vendorName, quantity: li.data.quantity, unitCost: li.data.unitCost,
       baseItemId: li.data.baseItemId, importance: importance.data, reasoning,
+      ...(li.data.toolGroupId ? { toolGroupId: li.data.toolGroupId, destination: "TOOLS" as const } : {}),
       subTeam: (formData.get("subTeam") as SubTeam) || null,
     });
   }
@@ -120,7 +125,7 @@ export async function createPurchaseRequestAction(
   const to = destination(formData);
   if (to.kind === "draft") return addToDraft(session, to.id, title, items);
   const res = await createOrder({ actor: actorFrom(session), seasonId: season.id, name: title, items });
-  if (res.success) { revalidatePath("/procurement", "layout"); revalidatePath("/inventory"); }
+  if (res.success) { revalidatePath("/procurement", "layout"); revalidatePath("/inventory"); revalidatePath("/tools", "layout"); }
   return res;
 }
 

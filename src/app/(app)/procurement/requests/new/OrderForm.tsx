@@ -14,6 +14,8 @@ import { SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
 import { ORDER_BUDGET_OPTIONS, BUDGET_CATEGORY_LABELS } from "@/lib/budget-categories";
 import { parseOrderCsv } from "@/lib/orders/import-csv";
 import { Scissors, Upload } from "lucide-react";
+import { TOOL_TYPE_OPTIONS, toolGroupKey, toolTypeLabel, unitCount } from "@/lib/tools/folders";
+import type { GroupOption } from "@/app/(app)/tools/tool-helpers";
 
 interface Item {
   key:        number;
@@ -37,6 +39,8 @@ interface Item {
   budgetCategory: string;
   /** Where it goes when it arrives: NONE, INVENTORY or TOOLS */
   destination: string;
+  /** Tools: the tool group its tools join; "" = the group named after the item (made if there's none) */
+  toolGroupId: string;
   lookup:     "idle" | "loading" | "done" | "failed";
   /** Why the link couldn't be read, when the store said */
   lookupProblem?: string | null;
@@ -60,19 +64,26 @@ let nextKey = 1;
 function blankItem(defaults?: Partial<Item>): Item {
   return {
     key: nextKey++, link: "", vendorName: "", name: "", partNumber: "", unitCost: "", quantity: "1",
-    subTeam: defaults?.subTeam ?? "", importance: "ROUTINE", reasoning: "", notes: "", budgetCategory: "", destination: defaults?.destination ?? "NONE", lookup: "idle",
+    subTeam: defaults?.subTeam ?? "", importance: "ROUTINE", reasoning: "", notes: "", budgetCategory: "", destination: defaults?.destination ?? "NONE", toolGroupId: "", lookup: "idle",
   };
 }
 
-/** The form's own fields, as saved in a draft */
-export type DraftItem = Omit<Item, "key" | "lookup" | "id" | "ref">;
+/** The form's own fields, as saved in a draft (drafts saved before tool groups have no toolGroupId) */
+export type DraftItem = Omit<Item, "key" | "lookup" | "id" | "ref" | "toolGroupId"> & { toolGroupId?: string };
 
 /** An item as saved in a draft */
 const toDraftItem = (i: Item): DraftItem => ({
   link: i.link, vendorName: i.vendorName, name: i.name, partNumber: i.partNumber, unitCost: i.unitCost,
   quantity: i.quantity, subTeam: i.subTeam, importance: i.importance, reasoning: i.reasoning, notes: i.notes,
-  budgetCategory: i.budgetCategory, destination: i.destination,
+  budgetCategory: i.budgetCategory, destination: i.destination, toolGroupId: i.toolGroupId,
 });
+
+/** The tool group picker's options: each folder's groups, folders in their usual order */
+function toolGroupFolders(groups: GroupOption[]) {
+  return TOOL_TYPE_OPTIONS
+    .map((t) => ({ label: t.label, groups: groups.filter((g) => g.toolType === t.value) }))
+    .filter((f) => f.groups.length > 0);
+}
 const hasItemContent = (i: Item) => !!(i.name.trim() || i.link.trim());
 
 /** Values for editing an existing order */
@@ -89,10 +100,12 @@ export interface OrderFormEdit {
   complete?: boolean;
 }
 
-export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
+export function OrderForm({ vendors, edit, draft, unusedCategories = [], toolGroups = [] }: {
   /** Budget categories the team marked "Not used" — not offered (unless already chosen) */
   unusedCategories?: string[];
   vendors: string[];
+  /** The team's tool groups, retired ones included (offered only when already picked) */
+  toolGroups?: GroupOption[];
   edit?:   OrderFormEdit;
   /** A saved draft to carry on with (new orders only) */
   draft?:  { id: string; name: string; budgetCategory: string | null; items: DraftItem[] };
@@ -104,7 +117,13 @@ export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
   const [items, setItems] = useState<Item[]>(() => {
     const start = edit?.items ?? draft?.items;
     // Saved items keep their looked-up details, so don't look them up again on blur
-    return start?.length ? start.map((i) => ({ ...i, budgetCategory: i.budgetCategory ?? "", destination: i.destination || "NONE", key: nextKey++, lookup: i.link ? "done" as const : "idle" as const })) : [blankItem()];
+    // A tool group that's gone since (merged away) falls back to the group named after the item
+    const groupIds = new Set(toolGroups.map((g) => g.id));
+    return start?.length ? start.map((i) => ({
+      ...i, budgetCategory: i.budgetCategory ?? "", destination: i.destination || "NONE",
+      toolGroupId: i.toolGroupId && groupIds.has(i.toolGroupId) ? i.toolGroupId : "",
+      key: nextKey++, lookup: i.link ? "done" as const : "idle" as const,
+    })) : [blankItem()];
   });
   const [draftId, setDraftId]   = useState(draft?.id ?? null);
   const [savingDraft, setSaving] = useState(false);
@@ -185,6 +204,7 @@ export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
       importance: target.importance,
       budgetCategory: target.budgetCategory,
       destination: target.destination,
+      toolGroupId: target.toolGroupId,
       reasoning:  target.reasoning,
       link:       c.url,
       vendorName: target.vendorName || picker.vendorName || "",
@@ -272,6 +292,7 @@ export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
         notes:      i.notes || undefined,
         budgetCategory: i.budgetCategory || null,
         destination: i.destination || "NONE",
+        toolGroupId: i.destination === "TOOLS" && i.toolGroupId ? i.toolGroupId : null,
       })),
     };
     start(async () => {
@@ -499,6 +520,9 @@ export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
                   : "Not added to inventory or tools — consumables, services, shirts…"}
               </span>
             </Labeled>
+            {item.destination === "TOOLS" && (
+              <ToolGroupSelect item={item} groups={toolGroups} onChange={(toolGroupId) => update(item.key, { toolGroupId })} />
+            )}
           </div>
           <Labeled label="Reasoning">
             <textarea className={cn(inputCls, "min-h-16")} rows={2} value={item.reasoning}
@@ -554,6 +578,46 @@ export function OrderForm({ vendors, edit, draft, unusedCategories = [] }: {
       </div>
       )}
     </form>
+  );
+}
+
+/**
+ * Tools items: which tool group the new tools join. Blank: the group with the item's name (ignoring
+ * case and spacing), or a new one in Other named after the item.
+ */
+function ToolGroupSelect({ item, groups, onChange }: { item: Item; groups: GroupOption[]; onChange: (toolGroupId: string) => void }) {
+  // Retired groups only when already picked (arrived tools went there, or it was picked before)
+  const offered = groups.filter((g) => !g.archived || g.id === item.toolGroupId);
+  const picked = groups.find((g) => g.id === item.toolGroupId);
+  const name = item.name.trim();
+  const sameName = name ? groups.find((g) => toolGroupKey(g.name) === toolGroupKey(name)) : undefined;
+  // Arrived before items remembered their group: nothing to show or change
+  if (item.status === "ARRIVED" && !picked) return null;
+  return (
+    <Labeled label="Tool group">
+      <select className={`${inputCls} disabled:opacity-60`} value={item.toolGroupId} disabled={item.status === "ARRIVED"}
+        onChange={(e) => onChange(e.target.value)}>
+        <option value="">{sameName ? `${sameName.name} (same name)` : "A new tool group named after this item"}</option>
+        {toolGroupFolders(offered).map((f) => (
+          <optgroup key={f.label} label={f.label}>
+            {f.groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}{g.subcategoryName ? ` — ${g.subcategoryName}` : ""} ({g.archived ? "all retired" : unitCount(g.units)})
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <span className="block text-small text-(--color-text-secondary)">
+        {item.status === "ARRIVED" && picked
+          ? <>Its tools went into {picked.name}.</>
+          : picked
+          ? <>The new tools join {picked.name} in {toolTypeLabel(picked.toolType)}.</>
+          : sameName
+            ? <>Joins the existing {sameName.name} group — it has the same name as this item.</>
+            : <>A new group in Other{name ? <> called “{name}”</> : ""}. Sort it into a folder from Tools once it arrives.</>}
+      </span>
+    </Labeled>
   );
 }
 

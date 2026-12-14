@@ -36,8 +36,8 @@ type Kind =
   | { enum: Record<string, string> }
   /** A list of values, each shown by its label (a broadcast's recipients) */
   | { list: Record<string, string> }
-  /** An id, shown by the name of the robot, person or project it points at */
-  | "robot" | "user" | "project"
+  /** An id, shown by the name of the robot, person, project or tool group it points at */
+  | "robot" | "user" | "project" | "toolGroup"
   /** Never shown — only that it was set or changed (passwords) */
   | "secret"
   /** A date that means "yes since then" (cleared to volunteer) */
@@ -46,7 +46,7 @@ type Kind =
   | "done";
 
 /** Kinds whose value is an id to look up by name */
-const NAMED = ["robot", "user", "project"] as const;
+const NAMED = ["robot", "user", "project", "toolGroup"] as const;
 type Named = (typeof NAMED)[number];
 const isNamed = (kind: Kind): kind is Named => (NAMED as readonly unknown[]).includes(kind);
 
@@ -110,6 +110,7 @@ const ITEM_FIELDS: Spec["fields"] = {
   unitCost:         { label: "Unit price",      kind: "money" },
   budgetCategory:   { label: "Budget category", kind: { enum: BUDGET_CATEGORY_LABELS } },
   destination:      { label: "When it arrives", kind: { enum: DESTINATION_LABELS } },
+  toolGroupId:      { label: "Tool group",      kind: "toolGroup" },
   subTeam:          { label: "Sub-team",        kind: { enum: labels(SUBTEAM_OPTIONS) } },
   importance:       { label: "Importance",      kind: { enum: labels(IMPORTANCE_OPTIONS) } },
   reasoning:        { label: "Why it's needed", kind: "long" },
@@ -384,6 +385,7 @@ function show(kind: Kind, v: unknown, names: Map<string, string>): string {
     case "robot":  return names.get(String(v)) ?? "a robot";
     case "user":   return names.get(String(v)) ?? "someone";
     case "project": return names.get(String(v)) ?? "a project";
+    case "toolGroup": return names.get(String(v)) ?? "a tool group";
     case "secret": return "set";
     case "since":  return `Yes (since ${fmtDate(v)})`;
     case "time": {
@@ -435,18 +437,19 @@ interface Entry {
   action: "created" | "updated" | "deleted"; changes: FieldChange[];
 }
 
-interface Ids { user: Set<string>; task: Set<string>; robot: Set<string>; project: Set<string> }
+interface Ids { user: Set<string>; task: Set<string>; robot: Set<string>; project: Set<string>; toolGroup: Set<string> }
 
 async function lookupNames(base: PrismaClient, ids: Ids): Promise<Map<string, string>> {
   const sel = { id: true, name: true } as const;
   const where = (s: Set<string>) => ({ id: { in: [...s] } });
-  const [u, t, r, p] = await Promise.all([
+  const [u, t, r, p, g] = await Promise.all([
     ids.user.size ? base.user.findMany({ where: where(ids.user), select: sel }) : [],
     ids.task.size ? base.task.findMany({ where: where(ids.task), select: sel }) : [],
     ids.robot.size ? base.robot.findMany({ where: where(ids.robot), select: sel }) : [],
     ids.project.size ? base.project.findMany({ where: where(ids.project), select: sel }) : [],
+    ids.toolGroup.size ? base.toolGroup.findMany({ where: where(ids.toolGroup), select: sel }) : [],
   ]);
-  return new Map([...u, ...t, ...r, ...p].map((x) => [x.id, x.name]));
+  return new Map([...u, ...t, ...r, ...p, ...g].map((x) => [x.id, x.name]));
 }
 
 function beforeSelect(spec: Spec) {
@@ -458,7 +461,7 @@ function beforeSelect(spec: Spec) {
 
 async function diffRows(base: PrismaClient, spec: Spec, rows: Row[], data: Row): Promise<Entry[]> {
   // Names for robots, people, projects and lists, before and after
-  const ids: Ids = { user: new Set(), task: new Set(), robot: new Set(), project: new Set() };
+  const ids: Ids = { user: new Set(), task: new Set(), robot: new Set(), project: new Set(), toolGroup: new Set() };
   const after = rows.map((row) => {
     const lists: Record<string, { from: string[]; to: string[] }> = {};
     for (const [l, def] of Object.entries(spec.lists ?? {})) {

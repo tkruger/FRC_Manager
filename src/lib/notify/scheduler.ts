@@ -493,7 +493,7 @@ async function toolReminders(teamId: string, members: Member[], now: Date): Prom
   const byId = new Map(members.map((m) => [m.id, m]));
   const checkouts = await prisma.toolCheckout.findMany({
     where:  { returnedAt: null, tool: { teamId }, userId: { in: [...byId.keys()] } },
-    select: { id: true, userId: true, expectedReturn: true, isOverdue: true, tool: { select: { name: true } } },
+    select: { id: true, userId: true, expectedReturn: true, isOverdue: true, tool: { select: { assetTag: true, group: { select: { name: true } } } } },
   });
 
   const out: Candidate[] = [];
@@ -501,18 +501,20 @@ async function toolReminders(teamId: string, members: Member[], now: Date): Prom
   for (const c of checkouts) {
     const m = byId.get(c.userId);
     if (!m) continue;
+    // The group's name, plus the asset tag so someone with two drills knows which one
+    const name = `${c.tool.group.name}${c.tool.assetTag ? ` ${c.tool.assetTag}` : ""}`;
     const overdue = c.expectedReturn < now;
     if (overdue && !c.isOverdue) newlyOverdue.push(c.id);
 
     if (overdue && m.dailySlot) {
       out.push({
         key: `tool:${c.id}:overdue:${m.local.dateKey}`, userId: m.id,
-        n: { topic: "tools.due", type: "TOOL_OVERDUE", title: `🔧 Overdue: please return ${c.tool.name}`, url: "/tools", tag: `tool-${c.id}` },
+        n: { topic: "tools.due", type: "TOOL_OVERDUE", title: `🔧 Overdue: please return ${name}`, url: "/tools", tag: `tool-${c.id}` },
       });
     } else if (!overdue && !m.quiet && localParts(c.expectedReturn, m.tz).dateKey === m.local.dateKey) {
       out.push({
         key: `tool:${c.id}:due`, userId: m.id,
-        n: { topic: "tools.due", type: "TOOL_DUE", title: `🔧 ${c.tool.name} is due back today`, url: "/tools", tag: `tool-${c.id}` },
+        n: { topic: "tools.due", type: "TOOL_DUE", title: `🔧 ${name} is due back today`, url: "/tools", tag: `tool-${c.id}` },
       });
     }
   }

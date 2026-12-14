@@ -22,8 +22,19 @@ export interface NewItem {
   baseItemId?: string | null;
   /** Charge this item to a different budget category than the order's */
   budgetCategory?: BudgetCategoryType | null;
-  /** Where it goes when it arrives. Unset: inventory when it restocks an inventory item, else nowhere */
+  /** Where it goes when it arrives. Unset: inventory when it restocks an inventory item, tools when
+   *  it names a tool group, else nowhere */
   destination?: ItemDestination | null;
+  /** Tools: the tool group its units join when it arrives (unset: found by name, or a new group) */
+  toolGroupId?: string | null;
+}
+
+/** The team's tool groups among these ids (items can only point at their own team's groups) */
+export async function teamToolGroups(teamId: string, ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Map();
+  const groups = await prisma.toolGroup.findMany({ where: { id: { in: wanted }, teamId }, select: { id: true, name: true } });
+  return new Map(groups.map((g) => [g.id, g.name]));
 }
 
 export type CreateOrderResult =
@@ -80,6 +91,11 @@ export async function createOrder(input: {
   }
   budgetCategory ??= "OTHER";
 
+  // Tool groups picked for tools items (one that's gone since is left to be found by name)
+  const toolGroups = await teamToolGroups(actor.teamId, items.map((i) => i.toolGroupId));
+  const destinationOf = (i: NewItem): ItemDestination =>
+    i.destination ?? (i.baseItemId && validItemIds.has(i.baseItemId) ? "INVENTORY" : i.toolGroupId && toolGroups.has(i.toolGroupId) ? "TOOLS" : "NONE");
+
   const importance = items.map((i) => i.importance ?? "ROUTINE");
   const subTeams   = [...new Set(items.map((i) => i.subTeam ?? null))];
   const total      = items.reduce((sum, i) => sum + (i.unitCost ?? 0) * i.quantity, 0);
@@ -99,7 +115,8 @@ export async function createOrder(input: {
       lineItems: {
         // No item IDs yet — they're drafts until the order is approved (see numbers.ts)
         create: items.map((i) => ({
-          destination:      i.destination ?? (i.baseItemId && validItemIds.has(i.baseItemId) ? "INVENTORY" : "NONE"),
+          destination:      destinationOf(i),
+          toolGroupId:      destinationOf(i) === "TOOLS" && i.toolGroupId && toolGroups.has(i.toolGroupId) ? i.toolGroupId : null,
           name:             i.name.trim(),
           vendorName:       i.vendorName?.trim() || null,
           partNumber:       i.partNumber?.trim() || null,

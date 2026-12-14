@@ -10,6 +10,7 @@ import { canEditDraft } from "@/lib/orders/drafts";
 import { OrderForm, type DraftItem } from "./OrderForm";
 import { DraftCollaborators } from "./DraftCollaborators";
 import { unusedBudgetCategories } from "@/lib/budget-unused";
+import { loadGroupOptions } from "@/lib/tools/groups";
 
 export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ draft?: string }> }) {
   const { draft: draftId } = await searchParams;
@@ -87,14 +88,18 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  // Teammates who could be invited (the draft's maker manages that)
-  const teammates = draft && isMaker
-    ? await prisma.user.findMany({
-        where:   { teamId: session.user.teamId, status: "ACTIVE", id: { not: me } },
-        select:  { id: true, name: true, roles: { select: { role: true } } },
-        orderBy: { name: "asc" },
-      })
-    : [];
+  const [teammates, { groups: toolGroups }] = await Promise.all([
+    // Teammates who could be invited (the draft's maker manages that)
+    draft && isMaker
+      ? prisma.user.findMany({
+          where:   { teamId: session.user.teamId, status: "ACTIVE", id: { not: me } },
+          select:  { id: true, name: true, roles: { select: { role: true } } },
+          orderBy: { name: "asc" },
+        })
+      : [],
+    // Tools items pick the tool group their tools join
+    loadGroupOptions(prisma, session.user.teamId, { includeArchived: true }),
+  ]);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -124,6 +129,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
         key={draft?.id ?? "new"}
         unusedCategories={await unusedBudgetCategories(session.user.teamId)}
         vendors={vendors.map((v) => v.name)}
+        toolGroups={toolGroups}
         draft={draft ? { id: draft.id, name: draft.name, budgetCategory: draft.budgetCategory, items } : undefined}
       />
     </div>

@@ -2,64 +2,77 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { PageHeader } from "@/components/PageHeader";
+import { isViewOnly } from "@/lib/access/read-only";
+import { canEditTools } from "@/lib/tools/folders";
+import { loadGroupOptions } from "@/lib/tools/groups";
 import { EditToolForm } from "../EditToolForm";
 import { ToolImageUploadPanel } from "../ToolImageUploadPanel";
-import { BarcodePanel } from "../BarcodePanel";
-import { groupKey, toolGroups } from "../../tool-helpers";
+import { RetireToolButton } from "../RetireToolButton";
 
-const TOOL_EDIT_ROLES = ["INVENTORY_ADMIN", "BUILD_LEAD", "TEAM_LEADERSHIP", "HEAD_MENTOR"];
+// Edit one tool (editors): its own photo and fields, and which tool group it's in
 
 export default async function ToolEditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id }  = await params;
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
+  if (!canEditTools(session.user.roles) || isViewOnly(session.user.roles)) redirect(`/tools/${id}`);
 
-  if (!session.user.roles.some((r) => TOOL_EDIT_ROLES.includes(r))) redirect("/tools");
-
-  const tool = await prisma.tool.findFirst({
-    where: { id, teamId: session.user.teamId },
-  });
+  const [tool, { groups }] = await Promise.all([
+    prisma.tool.findFirst({
+      where:  { id, teamId: session.user.teamId },
+      select: {
+        id: true, groupId: true, assetTag: true, serialNumber: true, manufacturer: true, model: true, homeLocation: true,
+        space: true, condition: true, notes: true, image: true, retired: true, updatedAt: true,
+        checkouts: { where: { returnedAt: null }, select: { id: true }, take: 1 },
+        group: { select: { name: true, image: true } },
+      },
+    }),
+    loadGroupOptions(prisma, session.user.teamId),
+  ]);
   if (!tool) notFound();
-
-  const groups = toolGroups(await prisma.tool.findMany({
-    where: { teamId: session.user.teamId, retired: false }, select: { name: true },
-  }));
+  const label = `${tool.group.name}${tool.assetTag ? ` ${tool.assetTag}` : ""}`;
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      <nav className="text-small text-(--color-text-secondary)">
-        <Link href="/tools" className="hover:text-(--color-primary)">Tools</Link>
-        <span className="mx-2">›</span>
-        <span className="text-(--color-text-primary)">{tool.name}</span>
-        <span className="mx-2">›</span>
-        <span className="text-(--color-text-primary)">Edit</span>
-      </nav>
+      <PageHeader
+        breadcrumb={<>
+          <Link href="/tools" className="hover:text-(--color-primary)">Tools</Link>
+          <span className="mx-2">›</span><Link href={`/tools/groups/${tool.groupId}`} className="hover:text-(--color-primary)">{tool.group.name}</Link>
+          <span className="mx-2">›</span><Link href={`/tools/${tool.id}`} className="hover:text-(--color-primary)">{tool.assetTag ?? "This tool"}</Link>
+          <span className="mx-2">›</span><span className="text-(--color-text-primary)">Edit</span>
+        </>}
+        title={<>Edit {tool.group.name}{tool.assetTag && <span className="font-normal text-(--color-text-secondary)"> · {tool.assetTag}</span>}</>}
+        help="tools"
+        subtitle="What this one tool has of its own. Name, certification, maintenance and cost are set on its tool group."
+        items={[{ kind: "link", place: "secondary", label: "Done", href: `/tools/${tool.id}` }]}
+      />
 
-      <h1 className="text-h1 text-(--color-text-primary)">{tool.name}</h1>
+      {tool.retired && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 border-l-4 py-3" style={{ borderLeftColor: "var(--color-warning)" }}>
+          <p className="text-sm text-(--color-text-primary)"><span className="font-semibold">Retired</span>
+            <span className="text-(--color-text-secondary)"> — restore it to put it back in use.</span></p>
+          <RetireToolButton toolId={tool.id} label={label} retired />
+        </div>
+      )}
 
-      <ToolImageUploadPanel toolId={tool.id} currentImageUrl={tool.image} />
+      <ToolImageUploadPanel toolId={tool.id} ownImageUrl={tool.image} groupImageUrl={tool.group.image} />
 
-      <div className="card space-y-4">
-        <h2 className="text-h3 text-(--color-text-primary)">Edit details</h2>
-        <EditToolForm key={tool.updatedAt.toISOString()} names={groups.names} groupSize={groups.sizes[groupKey(tool.name)] ?? 1} tool={{
-          id:                      tool.id,
-          name:                    tool.name,
-          toolType:                tool.toolType,
-          space:                   tool.space,
-          manufacturer:            tool.manufacturer,
-          model:                   tool.model,
-          assetTag:                tool.assetTag,
-          homeLocation:            tool.homeLocation,
-          condition:               tool.condition,
-          requiresCertification:   tool.requiresCertification,
-          certificationName:       tool.certificationName,
-          maintenanceIntervalDays: tool.maintenanceIntervalDays,
-          replacementCost:         tool.replacementCost,
-          notes:                   tool.notes,
+      <section className="card space-y-4" aria-labelledby="edit-heading">
+        <h2 id="edit-heading" className="text-h3 text-(--color-text-primary)">Details</h2>
+        <EditToolForm key={tool.updatedAt.toISOString()} groups={groups} tool={{
+          id: tool.id, groupId: tool.groupId, name: tool.group.name, assetTag: tool.assetTag, serialNumber: tool.serialNumber,
+          manufacturer: tool.manufacturer, model: tool.model, homeLocation: tool.homeLocation, space: tool.space,
+          condition: tool.condition, notes: tool.notes,
         }} />
-      </div>
+      </section>
 
-      <BarcodePanel toolId={tool.id} toolName={tool.name} assetTag={tool.assetTag} />
+      {!tool.retired && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--color-border) pt-4">
+          <p className="text-small text-(--color-text-secondary)">Lost, broken or sold? Retiring hides this tool but keeps its history.</p>
+          <RetireToolButton toolId={tool.id} label={label} retired={false} checkedOut={tool.checkouts.length > 0} />
+        </div>
+      )}
     </div>
   );
 }

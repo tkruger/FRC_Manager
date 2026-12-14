@@ -24,16 +24,11 @@ export function locationCode(n: number): string {
   return `LOC-${String(n).padStart(4, "0")}`;
 }
 
-/** Tools with the same name (ignoring case and spaces) form one group — matches the tools list */
-export function groupKey(name: string): string {
-  return name.trim().toLowerCase();
-}
-
 /** Pack list lines still on the list (deleted lines are archived) */
 export const LIVE_PACK_ITEM = { archivedAt: null } as const;
 
-interface ProgressItem { id: string; toolName: string | null; quantity: number }
-interface ProgressEntry { itemId: string | null; tool: { name: string } | null }
+interface ProgressItem { id: string; toolGroupId: string | null; quantity: number }
+interface ProgressEntry { itemId: string | null; tool: { groupId: string } | null }
 
 /**
  * How many of each master list line are packed, and the total (capped at what's needed).
@@ -44,21 +39,20 @@ export function packProgress(items: ProgressItem[], entries: ProgressEntry[]) {
   const toolCounts = new Map<string, number>();
   const ticked = new Set<string>();
   for (const e of entries) {
-    if (e.tool) toolCounts.set(groupKey(e.tool.name), (toolCounts.get(groupKey(e.tool.name)) ?? 0) + 1);
+    if (e.tool) toolCounts.set(e.tool.groupId, (toolCounts.get(e.tool.groupId) ?? 0) + 1);
     if (e.itemId) ticked.add(e.itemId);
   }
   const lastLine = new Map<string, string>();
-  for (const it of items) if (it.toolName) lastLine.set(groupKey(it.toolName), it.id);
+  for (const it of items) if (it.toolGroupId) lastLine.set(it.toolGroupId, it.id);
 
   const perItem = new Map<string, number>();
   let packed = 0, needed = 0;
   for (const it of items) {
     let have: number;
-    if (it.toolName) {
-      const key = groupKey(it.toolName);
-      const left = toolCounts.get(key) ?? 0;
-      have = lastLine.get(key) === it.id ? left : Math.min(left, it.quantity);
-      toolCounts.set(key, left - have);
+    if (it.toolGroupId) {
+      const left = toolCounts.get(it.toolGroupId) ?? 0;
+      have = lastLine.get(it.toolGroupId) === it.id ? left : Math.min(left, it.quantity);
+      toolCounts.set(it.toolGroupId, left - have);
     } else {
       have = ticked.has(it.id) ? it.quantity : 0;
     }
@@ -82,7 +76,8 @@ export function itemsForSession<T extends { createdAt: Date; archivedAt: Date | 
   return items.filter((i) => i.createdAt <= at && (!i.archivedAt || i.archivedAt > at));
 }
 
-/** What a master list line asks for: a tool group, or a hand-ticked item */
-export function packItemTitle(item: { toolName: string | null; label: string | null }): string {
-  return item.toolName ?? item.label ?? "Item";
+/** What a master list line asks for: its tool group (by the group's current name), or a
+ *  hand-ticked item */
+export function packItemTitle(item: { toolGroup?: { name: string } | null; toolName?: string | null; label: string | null }): string {
+  return item.toolGroup?.name ?? item.toolName ?? item.label ?? "Item";
 }

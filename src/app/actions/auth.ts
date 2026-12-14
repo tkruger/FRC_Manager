@@ -17,6 +17,7 @@ import { TERMS_REQUIRED } from "@/components/legal/TermsCheckbox";
 import { fullNameSchema } from "@/lib/names";
 import { linkNewMember } from "@/lib/parents";
 import { suggestedSubcategories } from "@/lib/inventory/categories";
+import { suggestedToolSubcategories } from "@/lib/tools/folders";
 
 const RegisterSchema = z.object({
   name: fullNameSchema,
@@ -110,7 +111,11 @@ async function joinTeamOnRegistration(opts: {
       return { success: false, error: "Please fix the errors below.", fieldErrors: { teamNumber: [NEW_TEAM_HEAD_MENTOR(teamNumber)] } };
     }
     team = await prisma.team.create({
-      data: { teamNumber, name: `Team ${teamNumber}`, status: "PENDING", inventorySubcategories: { create: suggestedSubcategories() } },
+      data: {
+        teamNumber, name: `Team ${teamNumber}`, status: "PENDING",
+        inventorySubcategories: { create: suggestedSubcategories() },
+        toolSubcategories:      { create: suggestedToolSubcategories() },
+      },
     });
   }
   if (team.status === "DENIED") {

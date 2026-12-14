@@ -2,8 +2,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveScanCode } from "@/lib/scan-code";
+import { toolTypeLabel, UNAVAILABLE_CONDITIONS } from "@/lib/tools/folders";
 
-// Look up a scanned code: a tool (asset tag or id) or a tool location (LOC-0001)
+// Look up a scanned code: a tool (asset tag or id), a tool location (LOC-0001) or inventory stock
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.teamId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -14,13 +15,20 @@ export async function GET(req: NextRequest) {
 
   const found = await resolveScanCode(teamId, code);
 
+  // A location: the tools that live there, by tool group (A–Z, then by asset tag)
   if (found.kind === "location") {
     const tools = await prisma.tool.findMany({
       where:   { teamId, retired: false, homeLocation: found.location.name },
-      select:  { id: true, name: true, assetTag: true },
-      orderBy: [{ name: "asc" }, { assetTag: "asc" }],
+      select:  { id: true, assetTag: true, group: { select: { id: true, name: true, toolType: true } } },
+      orderBy: [{ group: { name: "asc" } }, { assetTag: "asc" }],
     });
-    return NextResponse.json({ kind: "location", ...found.location, tools });
+    const groups = new Map<string, { id: string; name: string; folder: string; tools: { id: string; assetTag: string | null }[] }>();
+    for (const t of tools) {
+      const g = groups.get(t.group.id) ?? { id: t.group.id, name: t.group.name, folder: toolTypeLabel(t.group.toolType), tools: [] };
+      g.tools.push({ id: t.id, assetTag: t.assetTag });
+      groups.set(t.group.id, g);
+    }
+    return NextResponse.json({ kind: "location", ...found.location, groups: [...groups.values()] });
   }
 
   // Inventory stock: the scan page opens the item
@@ -33,20 +41,31 @@ export async function GET(req: NextRequest) {
   const tool = await prisma.tool.findUniqueOrThrow({
     where:  { id: found.tool.id },
     select: {
-      id: true, name: true, assetTag: true, condition: true, homeLocation: true,
+      id: true, assetTag: true, condition: true, homeLocation: true, image: true,
+      group: {
+        select: {
+          id: true, name: true, toolType: true, image: true, requiresCertification: true, certificationName: true,
+          subcategory: { select: { name: true } },
+        },
+      },
       checkouts: { where: { returnedAt: null }, select: { id: true, user: { select: { name: true } } } },
     },
   });
 
-  // Each tool record is one physical tool
+  // Each tool record is one physical tool; name, folder and certification come from its group
   return NextResponse.json({
     kind: "tool",
     id: tool.id,
-    name: tool.name,
+    name: tool.group.name,
+    groupId: tool.group.id,
+    folder: toolTypeLabel(tool.group.toolType),
+    subcategory: tool.group.subcategory?.name ?? null,
+    image: tool.image ?? tool.group.image,
+    certificationName: tool.group.requiresCertification ? tool.group.certificationName : null,
     assetTag: tool.assetTag,
     condition: tool.condition,
     homeLocation: tool.homeLocation,
-    available: tool.checkouts.length === 0 && !["OUT_OF_SERVICE", "OUT_FOR_MAINTENANCE"].includes(tool.condition),
+    available: tool.checkouts.length === 0 && !UNAVAILABLE_CONDITIONS.includes(tool.condition),
     checkouts: tool.checkouts,
   });
 }

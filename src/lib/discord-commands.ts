@@ -2,6 +2,7 @@
 // All DB access uses the team's active season and the caller's linked account
 
 import { stockText } from "@/lib/inventory/units";
+import { UNAVAILABLE_CONDITIONS } from "@/lib/tools/folders";
 import { prisma } from "@/lib/prisma";
 import { appUrl } from "@/lib/app-url";
 import { withImpliedRoles } from "@/lib/rbac";
@@ -473,6 +474,15 @@ export async function handleMilestone(
 
 // ─── /tool status ──────────────────────────────────────────────────────────
 
+/** Tools whose group name contains `name`, or whose asset tag is exactly it */
+function toolMatch(name: string) {
+  const q = name.trim();
+  return [
+    { group: { name: { contains: q, mode: "insensitive" as const } } },
+    { assetTag: { equals: q, mode: "insensitive" as const } },
+  ];
+}
+
 export async function handleToolStatus(
   ctx: InteractionContext,
   options: any[]
@@ -481,43 +491,41 @@ export async function handleToolStatus(
   if (err) return err;
 
   const name = getStringOption(options, "name") ?? "";
-  // Each physical tool is its own record — show every copy that matches
+  // Each physical tool is its own record — show every tool whose group name or asset tag matches
   const tools = await prisma.tool.findMany({
-    where: {
-      teamId: ctx.teamId,
-      retired: false,
-      OR: [
-        { name: { contains: name, mode: "insensitive" } },
-        { assetTag: { equals: name, mode: "insensitive" } },
-      ],
-    },
+    where: { teamId: ctx.teamId, retired: false, OR: toolMatch(name) },
     include: {
+      group: { select: { id: true, name: true, requiresCertification: true, certificationName: true } },
       checkouts: {
         where: { returnedAt: null },
         include: { user: { select: { name: true } } },
       },
     },
-    orderBy: [{ name: "asc" }, { assetTag: "asc" }],
+    orderBy: [{ group: { name: "asc" } }, { assetTag: "asc" }],
     take: 15,
   });
 
   if (tools.length === 0) return ephemeralReply(`❌ No tool found matching "**${name}**".`);
 
-  const free = tools.filter((t) => t.checkouts.length === 0 && !["OUT_OF_SERVICE", "OUT_FOR_MAINTENANCE"].includes(t.condition));
+  const free = tools.filter((t) => t.checkouts.length === 0 && !UNAVAILABLE_CONDITIONS.includes(t.condition));
   const lines = tools.map((t) => {
     const c = t.checkouts[0];
     const state = c
       ? `out — ${c.user.name}, due ${c.expectedReturn.toLocaleDateString("en-US", { month: "short", day: "numeric" })}${c.expectedReturn < new Date() ? " ⚠️ OVERDUE" : ""}`
       : free.includes(t) ? "✅ available" : "⛔ unavailable";
-    return `**${t.name}** \`${t.assetTag ?? "no tag"}\` · ${t.condition.replace(/_/g, " ").toLowerCase()} · ${state}`;
+    return `**${t.group.name}** \`${t.assetTag ?? "no tag"}\` · ${t.condition.replace(/_/g, " ").toLowerCase()} · ${state}`;
   });
-  const cert = tools.find((t) => t.requiresCertification && t.certificationName);
+  // Certification is set per tool group
+  const certs = [...new Map(tools
+    .filter((t) => t.group.requiresCertification && t.group.certificationName)
+    .map((t) => [t.group.id, `${t.group.name}: ${t.group.certificationName}`])).values()];
+  const oneGroup = new Set(tools.map((t) => t.groupId)).size === 1;
 
   return reply(null, [
     embed({
-      title: `🔧 ${tools.length === 1 ? tools[0].name : `${free.length} of ${tools.length} available`}`,
+      title: `🔧 ${oneGroup ? `${tools[0].group.name} — ${free.length} of ${tools.length} available` : `${free.length} of ${tools.length} available`}`,
       description: lines.join("\n"),
-      fields: cert ? [{ name: "⚠️ Certification required", value: cert.certificationName!, inline: false }] : [],
+      fields: certs.length ? [{ name: "⚠️ Certification required", value: oneGroup ? tools[0].group.certificationName! : certs.join("\n"), inline: false }] : [],
       color: free.length > 0 ? COLORS.success : COLORS.danger,
     }),
   ]);
@@ -537,25 +545,29 @@ export async function handleToolCheckout(
 
   // Prefer an exact asset tag; otherwise any free copy with that name
   const candidates = await prisma.tool.findMany({
-    where: { teamId: ctx.teamId, retired: false, OR: [
-      { name: { contains: name, mode: "insensitive" } },
-      { assetTag: { equals: name, mode: "insensitive" } },
-    ]},
-    include: { checkouts: { where: { returnedAt: null }, select: { id: true } } },
-    orderBy: [{ name: "asc" }, { assetTag: "asc" }],
+    where: { teamId: ctx.teamId, retired: false, OR: toolMatch(name) },
+    include: {
+      group: { select: { name: true, requiresCertification: true, certificationName: true } },
+      checkouts: { where: { returnedAt: null }, select: { id: true } },
+    },
+    orderBy: [{ group: { name: "asc" } }, { assetTag: "asc" }],
   });
   if (candidates.length === 0) return ephemeralReply(`❌ No tool found matching "**${name}**".`);
 
-  const usable = candidates.filter((t) => t.checkouts.length === 0 && !["OUT_OF_SERVICE", "OUT_FOR_MAINTENANCE"].includes(t.condition));
-  const tool = usable.find((t) => t.assetTag?.toLowerCase() === name.toLowerCase()) ?? usable[0];
-  if (!tool) return ephemeralReply(`❌ Every **${candidates[0].name}** is checked out or out of service. Try again when one is returned.`);
+  const usable = candidates.filter((t) => t.checkouts.length === 0 && !UNAVAILABLE_CONDITIONS.includes(t.condition));
+  const exact = candidates.find((t) => t.assetTag?.toLowerCase() === name.trim().toLowerCase());
+  if (exact && !usable.includes(exact)) {
+    return ephemeralReply(`❌ **${exact.group.name}** \`${exact.assetTag}\` is checked out or out of service.`);
+  }
+  const tool = exact ?? usable[0];
+  if (!tool) return ephemeralReply(`❌ Every **${candidates[0].group.name}** is checked out or out of service. Try again when one is returned.`);
 
-  // Check certification
-  if (tool.requiresCertification && tool.certificationName) {
+  // Check certification (set on the tool group)
+  if (tool.group.requiresCertification && tool.group.certificationName) {
     const cert = await prisma.userCertification.findFirst({
-      where: { userId: ctx.link!.userId, certName: tool.certificationName, status: "ACTIVE" },
+      where: { userId: ctx.link!.userId, certName: tool.group.certificationName, status: "ACTIVE" },
     });
-    if (!cert) return ephemeralReply(`❌ **${tool.name}** requires **${tool.certificationName}** certification. Contact a mentor.`);
+    if (!cert) return ephemeralReply(`❌ **${tool.group.name}** requires **${tool.group.certificationName}** certification. Contact a mentor.`);
   }
 
   const expectedReturn = new Date();
@@ -575,7 +587,7 @@ export async function handleToolCheckout(
   return reply(null, [
     embed({
       title: `✅ Checked Out`,
-      description: `**${tool.name}** \`${tool.assetTag ?? ""}\` → **${user?.name}** until ${expectedReturn.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} today.\nRun \`/tool checkin ${tool.assetTag ?? tool.name}\` when done.`,
+      description: `**${tool.group.name}** \`${tool.assetTag ?? ""}\` → **${user?.name}** until ${expectedReturn.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} today.\nRun \`/tool checkin ${tool.assetTag ?? tool.group.name}\` when done.`,
       fields: [
         { name: "Condition", value: tool.condition.replace(/_/g, " "), inline: true },
         { name: "Location",  value: tool.homeLocation ?? "—", inline: true },
@@ -599,12 +611,9 @@ export async function handleToolCheckin(
     where: {
       userId: ctx.link!.userId,
       returnedAt: null,
-      tool: { teamId: ctx.teamId, OR: [
-        { name: { contains: name, mode: "insensitive" } },
-        { assetTag: { equals: name, mode: "insensitive" } },
-      ]},
+      tool: { teamId: ctx.teamId, OR: toolMatch(name) },
     },
-    include: { tool: { select: { name: true, assetTag: true } } },
+    include: { tool: { select: { assetTag: true, group: { select: { name: true } } } } },
     orderBy: { checkedOutAt: "asc" },
   });
   if (!checkout) return ephemeralReply(`❌ You don't have a tool matching **${name}** checked out.`);
@@ -615,7 +624,7 @@ export async function handleToolCheckin(
     data: { returnedAt: new Date(), returnCondition: "GOOD" },
   });
 
-  return reply(`✅ **${tool.name}** \`${tool.assetTag ?? ""}\` returned. Thanks!`);
+  return reply(`✅ **${tool.group.name}** \`${tool.assetTag ?? ""}\` returned. Thanks!`);
 }
 
 // ─── /tool overdue ─────────────────────────────────────────────────────────
@@ -631,7 +640,7 @@ export async function handleToolOverdue(ctx: InteractionContext): Promise<Respon
       expectedReturn: { lt: new Date() },
     },
     include: {
-      tool: { select: { name: true } },
+      tool: { select: { assetTag: true, group: { select: { name: true } } } },
       user: { select: { name: true } },
     },
     orderBy: { expectedReturn: "asc" },
@@ -641,7 +650,7 @@ export async function handleToolOverdue(ctx: InteractionContext): Promise<Respon
 
   const lines = overdue.map((c) => {
     const days = differenceInCalendarDays(new Date(), c.expectedReturn);
-    return `• **${c.tool.name}** — ${c.user.name} (${days}d overdue, due ${c.expectedReturn.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
+    return `• **${c.tool.group.name}**${c.tool.assetTag ? ` \`${c.tool.assetTag}\`` : ""} — ${c.user.name} (${days}d overdue, due ${c.expectedReturn.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
   });
 
   return reply(null, [

@@ -12,14 +12,15 @@ const isOurBlob = (url: string | null | undefined): url is string => {
 /** Uploads younger than this are left alone — the form they belong to may still be open */
 const GRACE_MS = 24 * 60 * 60 * 1000;
 
-/** Delete tool photos no tool or inventory item points to. Returns how many were removed. */
+/** Delete tool photos no tool, tool group or inventory item points to. Returns how many were removed. */
 export async function sweepUnusedToolPhotos(): Promise<number> {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return 0;
-  const [tools, items] = await Promise.all([
+  const [tools, groups, items] = await Promise.all([
     prisma.tool.findMany({ where: { image: { not: null } }, select: { image: true } }),
+    prisma.toolGroup.findMany({ where: { image: { not: null } }, select: { image: true } }),
     prisma.baseInventoryItem.findMany({ where: { image: { not: null } }, select: { image: true } }),
   ]);
-  const used = new Set([...tools, ...items].map((r) => r.image).filter(isOurBlob).map((u) => new URL(u).pathname));
+  const used = new Set([...tools, ...groups, ...items].map((r) => r.image).filter(isOurBlob).map((u) => new URL(u).pathname));
 
   const cutoff = Date.now() - GRACE_MS;
   const unused: string[] = [];

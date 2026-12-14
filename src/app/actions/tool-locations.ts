@@ -95,7 +95,7 @@ export async function moveToolToLocationAction(toolId: string, locationId: strin
   const teamId = session.user.teamId;
 
   const [tool, loc] = await Promise.all([
-    prisma.tool.findFirst({ where: { id: toolId, teamId, retired: false }, select: { id: true, name: true, assetTag: true } }),
+    prisma.tool.findFirst({ where: { id: toolId, teamId, retired: false }, select: { id: true, assetTag: true, group: { select: { name: true } } } }),
     prisma.toolLocation.findFirst({ where: { id: locationId, teamId }, select: { name: true } }),
   ]);
   if (!tool) return { success: false, error: "Tool not found." };
@@ -103,5 +103,5 @@ export async function moveToolToLocationAction(toolId: string, locationId: strin
 
   await prisma.tool.update({ where: { id: tool.id }, data: { homeLocation: loc.name } });
   refresh();
-  return { success: true, message: `${tool.name}${tool.assetTag ? ` ${tool.assetTag}` : ""} → ${loc.name}` };
+  return { success: true, message: `${tool.group.name}${tool.assetTag ? ` ${tool.assetTag}` : ""} → ${loc.name}` };
 }
