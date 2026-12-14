@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { Prisma, ProjectHealth, SubTeam, TaskStatus } from "@/generated/prisma";
-import { robotFilter } from "@/lib/robot-filter";
+import { robotFilter, WORKING_ROBOT_STATUSES } from "@/lib/robot-filter";
 import { RobotFilterSelect } from "@/components/RobotFilterSelect";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -59,12 +59,21 @@ export default async function ProjectsPage({
 
   const filters: Prisma.ProjectWhereInput[] = [];
   if (subTeam) filters.push({ OR: [{ subTeam }, { tasks: { some: { subTeam } } }] });
-  if (robotId) filters.push({ OR: [{ robotId }, { robotId: null }, { tasks: { some: { robotId } } }] });
-  if (showMineOnly) filters.push({ OR: [{ ownerId: me }, { tasks: { some: { assignees: { some: { id: me } } } } }] });
+  // Hide only projects for another robot being worked on (not one that's archived or done with)
+  if (robotId) filters.push({
+    OR: [
+      { robotId }, { robotId: null }, { tasks: { some: { robotId } } },
+      { robot: { OR: [{ archived: true }, { status: { notIn: WORKING_ROBOT_STATUSES } }] } },
+    ],
+  });
+  // "Mine": projects I own, started, or have tasks in
+  const mineFilter: Prisma.ProjectWhereInput = {
+    OR: [{ ownerId: me }, { createdById: me }, { tasks: { some: { assignees: { some: { id: me } } } } }],
+  };
 
-  const [projects, inSeason, members] = await Promise.all([
+  const [projects, inSeason, everyones, members] = await Promise.all([
     prisma.project.findMany({
-      where:  { seasonId: season.id, AND: filters },
+      where:  { seasonId: season.id, AND: showMineOnly ? [...filters, mineFilter] : filters },
       select: {
         id: true, name: true, health: true, healthNote: true, healthUpdatedAt: true,
         startDate: true, dueDate: true, createdAt: true, completedAt: true,
@@ -75,10 +84,15 @@ export default async function ProjectsPage({
       orderBy: [{ dueDate: "asc" }, { name: "asc" }],
     }),
     prisma.project.count({ where: { seasonId: season.id } }),
+    // With "mine" on: how many the team has under the other filters, so the rest are never out of sight
+    showMineOnly ? prisma.project.count({ where: { seasonId: season.id, AND: filters } }) : 0,
     canCreate
       ? prisma.user.findMany({ where: ownerWhere(session.user.teamId), select: { id: true, name: true }, orderBy: { name: "asc" } })
       : [],
   ]);
+
+  const othersHidden = showMineOnly ? everyones - projects.length : 0;
+  const showAllHref = `/tasks/projects?mine=0${subTeam ? `&subTeam=${subTeam}` : ""}`;
 
   // Days left and "past due" go by the team's calendar day
   const today = teamDay(season.team.timezone).noon;
@@ -120,15 +134,30 @@ export default async function ProjectsPage({
           {projects.length === 0 ? (
             <div className="card text-center py-10 space-y-2">
               <p className="text-body text-(--color-text-primary)">
-                {showMineOnly ? "You don't own any projects here or have tasks in one." : "No projects match these filters."}
+                {showMineOnly
+                  ? "You don't own, started or have tasks in any projects here."
+                  : "No projects match these filters."}
               </p>
+              {showMineOnly && othersHidden > 0 && (
+                <p className="text-small text-(--color-text-secondary)">
+                  The team has {othersHidden === 1 ? "1 other project" : `${othersHidden} other projects`}.
+                </p>
+              )}
               <p className="text-small text-(--color-text-secondary)">
-                {showMineOnly && <><Link href="/tasks/projects?mine=0" className="text-(--color-secondary) hover:underline">Show all projects</Link>{subTeam && " · "}</>}
+                {showMineOnly && <><Link href={showAllHref} className="text-(--color-secondary) hover:underline">Show all projects</Link>{subTeam && " · "}</>}
                 {subTeam && <Link href={showMineOnly ? "/tasks/projects" : "/tasks/projects?mine=0"} className="text-(--color-secondary) hover:underline">Every sub-team</Link>}
               </p>
             </div>
           ) : (
             <>
+              {othersHidden > 0 && (
+                <p className="text-small text-(--color-text-secondary)">
+                  Showing your projects.{" "}
+                  <Link href={showAllHref} className="text-(--color-secondary) hover:underline">
+                    Show all {projects.length + othersHidden}
+                  </Link>
+                </p>
+              )}
               <Section title="Open" count={open.length} empty="Every project here is done.">
                 {open.map((p) => <ProjectCard key={p.id} p={p} today={today} />)}
               </Section>

@@ -52,7 +52,7 @@ export function TasksTabBar() {
   const searchParams = useSearchParams();
   const view        = searchParams.get("view") ?? "";
   const showMineOnly = searchParams.get("mine") !== "0";
-  // On Projects, "mine" is the projects I own or have tasks in
+  // On Projects, "mine" is the projects I own, started or have tasks in
   const onProjects   = pathname.startsWith("/tasks/projects");
   const noun         = onProjects ? "projects" : "tasks";
 
