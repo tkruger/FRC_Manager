@@ -8,6 +8,8 @@ import * as notify from "@/lib/notify/events";
 import type { TaskStatus, TaskPriority, SubTeam, DesignReviewStatus } from "@/generated/prisma";
 import { rescheduleAfter } from "@/lib/task-schedule";
 import { plainArgs } from "@/lib/action-args";
+import { afterTaskStatusChange } from "@/lib/projects-server";
+import type { ProjectPrompt } from "@/lib/projects";
 
 const TaskSchema = z.object({
   name:                 z.string().max(300).min(1),
@@ -26,6 +28,8 @@ const TaskSchema = z.object({
   scheduleMode:         z.enum(["dates", "auto"]).default("dates"),
   durationDays:         z.coerce.number().int().min(0).max(365).optional(),
   lagDays:              z.coerce.number().int().min(-365).max(365).optional(),
+  /** The project it is part of ("" = none) */
+  projectId:            z.string().max(100).optional(),
 });
 
 /** The schedule fields a form submits (the same names on the create and edit forms) */
@@ -64,9 +68,9 @@ async function findTeamTask(taskId: string, teamId: string) {
 async function scopeTaskRefs(
   teamId: string,
   seasonId: string,
-  refs: { assigneeIds: string[]; prerequisiteIds: string[]; robotId?: string | null; selfId?: string },
+  refs: { assigneeIds: string[]; prerequisiteIds: string[]; robotId?: string | null; selfId?: string; projectId?: string | null },
 ) {
-  const [members, prereqs, robot] = await Promise.all([
+  const [members, prereqs, robot, project] = await Promise.all([
     refs.assigneeIds.length
       ? prisma.user.findMany({ where: { id: { in: refs.assigneeIds }, teamId, status: "ACTIVE" }, select: { id: true } })
       : [],
@@ -76,18 +80,26 @@ async function scopeTaskRefs(
     refs.robotId
       ? prisma.robot.findFirst({ where: { id: refs.robotId, season: { teamId } }, select: { id: true } })
       : null,
+    refs.projectId
+      ? prisma.project.findFirst({ where: { id: refs.projectId, seasonId }, select: { id: true } })
+      : null,
   ]);
   return {
     assigneeIds:     members.map((m) => m.id),
     prerequisiteIds: prereqs.map((p) => p.id),
     robotId:         robot?.id ?? null,
+    projectId:       project?.id ?? null,
   };
 }
 
 const TASK_STATUSES: TaskStatus[] = ["NOT_STARTED", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "COMPLETE"];
 
 export type TaskActionState =
-  | { success: true; taskId: string; /** Tasks after it that moved with its due date */ moved?: number }
+  | {
+      success: true; taskId: string;
+      /** Tasks after it that moved with its due date */ moved?: number;
+      /** It was just finished and is in a project: ask how the project is going */ projectPrompt?: ProjectPrompt | null;
+    }
   | { success: false; error: string };
 
 /** Markdown details from a form: trimmed, "" → null (clears), missing field → undefined (unchanged) */
@@ -126,18 +138,20 @@ export async function createTaskAction(
     blockersNotes:        formData.get("blockersNotes") || undefined,
     assigneeIds,
     prerequisiteIds,
+    projectId:            formData.get("projectId") || undefined,
     ...scheduleInput(formData),
   });
 
   if (!parsed.success) return { success: false, error: "Please fill in all required fields." };
   const d = parsed.data;
-  const refs = await scopeTaskRefs(session.user.teamId, activeSeason.id, { assigneeIds, prerequisiteIds, robotId: d.robotId });
+  const refs = await scopeTaskRefs(session.user.teamId, activeSeason.id, { assigneeIds, prerequisiteIds, robotId: d.robotId, projectId: d.projectId });
   const schedule = scheduleData(d, refs.prerequisiteIds.length);
   if ("error" in schedule) return { success: false, error: schedule.error! };
 
   const task = await prisma.task.create({
     data: {
       seasonId:             activeSeason.id,
+      projectId:            refs.projectId,
       createdById:          session.user.id,
       name:                 d.name,
       details:              detailsFrom(formData),
@@ -159,14 +173,14 @@ export async function createTaskAction(
 
   if (refs.assigneeIds.length) await notify.taskAssigned(task.id, refs.assigneeIds, session.user.id);
 
-  revalidatePath("/tasks");
+  revalidatePath("/tasks", "layout");
   return { success: true, taskId: task.id };
 }
 
 export async function updateTaskStatusAction(
   taskId: string,
   status: TaskStatus
-): Promise<{ success: boolean }> {
+): Promise<{ success: boolean; /** Finished a task in a project: ask how it's going */ projectPrompt?: ProjectPrompt | null }> {
   plainArgs(taskId, status);
   const session = await auth();
   if (!session?.user?.teamId) return { success: false };
@@ -182,10 +196,11 @@ export async function updateTaskStatusAction(
     },
   });
   if (status === "BLOCKED" && prev?.status !== "BLOCKED") await notify.taskBlocked(taskId, session.user.id);
+  const { prompt } = await afterTaskStatusChange(taskId, prev.status, status, { id: session.user.id, roles: session.user.roles });
 
-  revalidatePath("/tasks");
+  revalidatePath("/tasks", "layout");
   revalidatePath(`/tasks/${taskId}`);
-  return { success: true };
+  return { success: true, projectPrompt: prompt };
 }
 
 export async function updateTaskAction(
@@ -218,12 +233,13 @@ export async function updateTaskAction(
     isMilestone:          formData.get("isMilestone") === "on",
     designReviewRequired: formData.get("designReviewRequired") === "on",
     blockersNotes:        formData.get("blockersNotes") || undefined,
+    projectId:            formData.get("projectId") || undefined,
     ...scheduleInput(formData),
   });
 
   if (!parsed.success) return { success: false, error: "Invalid data." };
   const d = parsed.data;
-  const refs = await scopeTaskRefs(session.user.teamId, owned.seasonId, { assigneeIds, prerequisiteIds, robotId: d.robotId, selfId: taskId });
+  const refs = await scopeTaskRefs(session.user.teamId, owned.seasonId, { assigneeIds, prerequisiteIds, robotId: d.robotId, selfId: taskId, projectId: d.projectId });
   const schedule = scheduleData(d, refs.prerequisiteIds.length);
   if ("error" in schedule) return { success: false, error: schedule.error! };
   // A prerequisite that (through others) already comes after this task would be a loop
@@ -252,6 +268,8 @@ export async function updateTaskAction(
       blockersNotes:        d.blockersNotes,
       assignees:            { set: refs.assigneeIds.map((id) => ({ id })) },
       prerequisites:        { set: refs.prerequisiteIds.map((id) => ({ id })) },
+      // Only forms that show the project field change it
+      ...(formData.has("projectId") ? { projectId: refs.projectId } : {}),
       ...(status ? {
         status,
         completionDate: status === "COMPLETE" ? new Date() : null,
@@ -274,10 +292,11 @@ export async function updateTaskAction(
   const added = refs.assigneeIds.filter((id) => !previousAssignees.has(id));
   if (added.length) await notify.taskAssigned(taskId, added, session.user.id);
   if (status === "BLOCKED" && prev?.status !== "BLOCKED") await notify.taskBlocked(taskId, session.user.id);
+  const { prompt } = await afterTaskStatusChange(taskId, prev?.status, status, { id: session.user.id, roles: session.user.roles });
 
-  revalidatePath("/tasks");
+  revalidatePath("/tasks", "layout");
   revalidatePath(`/tasks/${taskId}`);
-  return { success: true, taskId, moved };
+  return { success: true, taskId, moved, projectPrompt: prompt };
 }
 
 /**

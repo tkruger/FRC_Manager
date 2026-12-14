@@ -15,12 +15,16 @@ import {
   shortDate,
   isOverdue,
 } from "@/lib/schedule-helpers";
+import { useTodayKey } from "@/components/TodayProvider";
 import { useKanbanStyle, stickyNoteLook } from "@/lib/kanban-style";
 import { TaskModal, clearOpenTaskParam } from "./TaskModal";
 import { useFinePointer, useTouchDrag } from "./useTouchDrag";
-import type { TaskModalData } from "./TaskModal";
+import type { ProjectOption, TaskModalData, TaskProject } from "./TaskModal";
 import type { TaskStatus } from "@/generated/prisma";
 import { useViewOnly } from "@/components/access/ViewOnly";
+import { HealthDot } from "@/components/projects/Health";
+import { showProjectPrompt } from "@/components/projects/ProjectPrompt";
+import { dueFromProject, effectiveDue, HEALTH_CONFIG, projectHref } from "@/lib/projects";
 
 interface KanbanTask extends TaskModalData {}
 
@@ -29,6 +33,8 @@ interface Props {
   allTasks:    { id: string; name: string; status: string; dueDate?: string | null }[];
   allMembers:  { id: string; name: string }[];
   allRobots:   { id: string; displayName: string }[];
+  /** Open projects, for the task card's Project picker */
+  projects?:   ProjectOption[];
   kickoffDate?: string;
   endDate?:  string;
   canEdit:     boolean;
@@ -69,7 +75,7 @@ function getColTasks(tasks: KanbanTask[], colId: string, statuses: Record<string
 }
 
 export function KanbanView({
-  tasks, allTasks, allMembers, allRobots, kickoffDate, endDate, canEdit, openTask,
+  tasks, allTasks, allMembers, allRobots, projects, kickoffDate, endDate, canEdit, openTask,
 }: Props & { /** Opened on arrival (?task=<id>) */ openTask?: KanbanTask | null }) {
   const router = useRouter();
   const [, startTransition]   = useTransition();
@@ -114,11 +120,11 @@ export function KanbanView({
     if (filterSubteam && t.subTeam !== filterSubteam) return false;
     if (filterPriority && t.priority !== filterPriority) return false;
     if (filterAssignee && !t.assignees.some((a) => a.id === filterAssignee)) return false;
-    if (dateRange && t.dueDate) {
-      const due = new Date(t.dueDate);
+    if (dateRange) {
+      // Its own due date, or its project's
+      const due = effectiveDue(t);
+      if (!due) return false; // no due date — exclude when a date filter is active
       if (due < dateRange.from || due > dateRange.to) return false;
-    } else if (dateRange && !t.dueDate) {
-      return false; // no due date — exclude when a date filter is active
     }
     return true;
   });
@@ -203,6 +209,7 @@ export function KanbanView({
           return next;
         });
       }
+      showProjectPrompt(result.projectPrompt);
       router.refresh();
     });
   }
@@ -312,6 +319,11 @@ export function KanbanView({
                       task={task}
                       isDragging={draggingId === task.id}
                       onClick={() => { if (!touch.justDragged.current) setSelectedTask(task); }}
+                      onOpenProject={(newTab) => {
+                        if (touch.justDragged.current || !task.project) return;
+                        const href = projectHref(task.project.id);
+                        if (newTab) window.open(href, "_blank"); else router.push(href);
+                      }}
                       onDragStart={() => handleDragStart(task.id)}
                       onDragEnd={handleDragEnd}
                       onTouchHold={(el, e) => touch.begin(task.id, el, e)}
@@ -374,6 +386,7 @@ export function KanbanView({
           allTasks={allTasks}
           allMembers={allMembers}
           allRobots={allRobots}
+          projects={projects}
           kickoffDate={kickoffDate}
           endDate={endDate}
           onClose={() => { setSelectedTask(null); clearOpenTaskParam(); }}
@@ -385,11 +398,13 @@ export function KanbanView({
 }
 
 function KanbanCard({
-  task, isDragging, onClick, onDragStart, onDragEnd, onTouchHold,
+  task, isDragging, onClick, onOpenProject, onDragStart, onDragEnd, onTouchHold,
 }: {
   task:        KanbanTask;
   isDragging:  boolean;
   onClick:     () => void;
+  /** The project chip was tapped (newTab: ctrl/cmd-click) */
+  onOpenProject: (newTab: boolean) => void;
   onDragStart: () => void;
   onDragEnd:   () => void;
   /** Touch screens: a finger went down on the card (may become a tap-and-hold drag) */
@@ -398,10 +413,10 @@ function KanbanCard({
   const teamColor   = SUBTEAM_COLORS[task.subTeam ?? ""] ?? null;
   const stColor     = teamColor ?? "#64748B";
   const priorityCfg = PRIORITY_CONFIG[task.priority as keyof typeof PRIORITY_CONFIG];
-  const overdue     = isOverdue({
-    dueDate: task.dueDate ? new Date(task.dueDate) : null,
-    status:  task.status as TaskStatus,
-  });
+  // Its own due date, or its project's when it has none
+  const due         = effectiveDue(task);
+  const fromProject = dueFromProject(task);
+  const overdue     = isOverdue({ dueDate: task.dueDate, status: task.status, project: task.project }, useTodayKey());
 
   const { style, color } = useKanbanStyle();
   // Mouse/trackpad: the browser's drag and drop. Touch: our tap-and-hold (see useTouchDrag).
@@ -434,9 +449,18 @@ function KanbanCard({
           {task.name}
         </p>
 
-        {task.dueDate && (
-          <p className={`text-xs ${overdue ? "text-(--color-danger) font-medium" : "text-(--color-text-secondary)"}`}>
-            {overdue ? "Overdue · " : "Due "}{shortDate(task.dueDate)}
+        {task.project && (
+          <div className="flex min-w-0">
+            <ProjectChip project={task.project} onOpen={onOpenProject} />
+          </div>
+        )}
+
+        {due && (
+          <p
+            className={`text-xs ${overdue ? "text-(--color-danger) font-medium" : "text-(--color-text-secondary)"}`}
+            title={fromProject ? `No date of its own: due with ${task.project?.name}` : undefined}
+          >
+            {overdue ? "Overdue · " : fromProject ? "By " : "Due "}{overdue && fromProject ? "by " : ""}{shortDate(due)}
           </p>
         )}
 
@@ -503,6 +527,33 @@ function KanbanCard({
     >
       {body}
     </div>
+  );
+}
+
+/**
+ * The task's project on its card: tap to open the project. Not a real link: holding a link
+ * on an iPhone pauses the page and stalls picking the card up (see useTouchDrag). Touches
+ * still reach the card, so holding the chip drags the card like anywhere else on it.
+ */
+function ProjectChip({ project, onOpen }: { project: TaskProject; onOpen: (newTab: boolean) => void }) {
+  const router = useRouter();
+  const open = (e: React.MouseEvent | React.KeyboardEvent) => {
+    e.stopPropagation(); // not the card's own click, which opens the task
+    onOpen(e.ctrlKey || e.metaKey);
+  };
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      title={`${project.name} · ${HEALTH_CONFIG[project.health].label}`}
+      onClick={open}
+      onKeyDown={(e) => { if (e.key === "Enter") open(e); }}
+      onTouchStart={() => router.prefetch(projectHref(project.id))}
+      className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-(--color-text-secondary)/20 bg-(--color-text-secondary)/10 px-2 py-0.5 text-xs font-medium text-(--color-text-secondary) transition-colors hover:text-(--color-text-primary)"
+    >
+      <HealthDot health={project.health} />
+      <span className="min-w-0 truncate">{project.name}</span>
+    </span>
   );
 }
 

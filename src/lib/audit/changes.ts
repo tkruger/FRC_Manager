@@ -1,4 +1,4 @@
-// Change history for orders, tasks, meetings, members, expense claims, broadcasts and the budget. Server-only.
+// Change history for orders, tasks, projects, meetings, members, expense claims, broadcasts and the budget. Server-only.
 //
 // A Prisma client extension (applied in src/lib/prisma.ts) watches every create, update and
 // delete on the models below and writes a ChangeLog row: who, which order/task/meeting, and
@@ -20,6 +20,7 @@ import { DESTINATION_LABELS, ITEM_STATUS_INFO, IMPORTANCE_OPTIONS, itemRef } fro
 import { BUDGET_CATEGORY_LABELS } from "@/lib/budget-categories";
 import { ROLE_LABELS } from "@/lib/rbac";
 import { FUNDING_TYPE_LABELS } from "@/lib/funding";
+import { HEALTH_CONFIG } from "@/lib/projects";
 import { requestUser } from "@/lib/request-user";
 
 import type { EntityType, FieldChange } from "./changes-types";
@@ -35,11 +36,19 @@ type Kind =
   | { enum: Record<string, string> }
   /** A list of values, each shown by its label (a broadcast's recipients) */
   | { list: Record<string, string> }
-  | "robot"
+  /** An id, shown by the name of the robot, person or project it points at */
+  | "robot" | "user" | "project"
   /** Never shown — only that it was set or changed (passwords) */
   | "secret"
   /** A date that means "yes since then" (cleared to volunteer) */
-  | "since";
+  | "since"
+  /** A date that means "done since then"; empty is "Open" (a project marked done) */
+  | "done";
+
+/** Kinds whose value is an id to look up by name */
+const NAMED = ["robot", "user", "project"] as const;
+type Named = (typeof NAMED)[number];
+const isNamed = (kind: Kind): kind is Named => (NAMED as readonly unknown[]).includes(kind);
 
 const labels = (opts: readonly { value: string; label: string }[]) => Object.fromEntries(opts.map((o) => [o.value, o.label]));
 const ORDER_STATUS = Object.fromEntries(
@@ -118,6 +127,7 @@ const SPECS: Record<string, Spec> = {
       priority:       { label: "Priority",        kind: { enum: Object.fromEntries(Object.entries(PRIORITY_CONFIG).map(([k, v]) => [k, v.label])) } },
       subTeam:        { label: "Sub-team",        kind: { enum: labels(SUBTEAM_OPTIONS) } },
       robotId:        { label: "Robot",           kind: "robot" },
+      projectId:      { label: "Project",         kind: "project" },
       startDate:      { label: "Start",           kind: "date" },
       dueDate:        { label: "Due",             kind: "date" },
       autoSchedule:   { label: "Follows prerequisites", kind: "bool" },
@@ -137,6 +147,27 @@ const SPECS: Record<string, Spec> = {
     idOf: (r) => r.id,
     labelOf: (r) => r.name,
     skip: (r) => !!r.isTemplateTask,
+    parent: { key: "seasonId", find: findSeason },
+  },
+  // When it was last asked about or who set the status isn't watched (the status itself is)
+  project: {
+    entity: "project",
+    fields: {
+      name:        { label: "Name",        kind: "text" },
+      details:     { label: "Details",     kind: "long" },
+      subTeam:     { label: "Sub-team",    kind: { enum: labels(SUBTEAM_OPTIONS) } },
+      robotId:     { label: "Robot",       kind: "robot" },
+      ownerId:     { label: "Owner",       kind: "user" },
+      startDate:   { label: "Start",       kind: "date" },
+      dueDate:     { label: "Due",         kind: "date" },
+      health:      { label: "Status",      kind: { enum: Object.fromEntries(Object.entries(HEALTH_CONFIG).map(([k, v]) => [k, v.label])) } },
+      healthNote:  { label: "Status note", kind: "long" },
+      completedAt: { label: "Completion",  kind: "done" },
+    },
+    select: { id: true, name: true, ...seasonTeam },
+    teamOf: (r) => r.season?.teamId,
+    idOf: (r) => r.id,
+    labelOf: (r) => r.name,
     parent: { key: "seasonId", find: findSeason },
   },
   meeting: {
@@ -342,6 +373,7 @@ function show(kind: Kind, v: unknown, names: Map<string, string>): string {
     const items = (Array.isArray(v) ? v : []).map((x) => kind.list[String(x)] ?? String(x));
     return items.length ? items.join(", ") : EMPTY;
   }
+  if (kind === "done") return v ? `Done (since ${fmtDate(v)})` : "Open";
   if (v === null || v === undefined || v === "") return EMPTY;
   if (typeof kind === "object") return kind.enum[String(v)] ?? String(v);
   switch (kind) {
@@ -350,6 +382,8 @@ function show(kind: Kind, v: unknown, names: Map<string, string>): string {
     case "number": return String(Math.round(Number(v) * 100) / 100);
     case "bool":   return v ? "Yes" : "No";
     case "robot":  return names.get(String(v)) ?? "a robot";
+    case "user":   return names.get(String(v)) ?? "someone";
+    case "project": return names.get(String(v)) ?? "a project";
     case "secret": return "set";
     case "since":  return `Yes (since ${fmtDate(v)})`;
     case "time": {
@@ -367,9 +401,11 @@ function show(kind: Kind, v: unknown, names: Map<string, string>): string {
 
 /** A field's new value from update data, or undefined when it isn't being set */
 function newValue(data: Row, field: string): { value: unknown } | undefined {
-  if (field === "robotId" && data.robot && typeof data.robot === "object") {
-    if (data.robot.disconnect) return { value: null };
-    if (data.robot.connect?.id) return { value: data.robot.connect.id };
+  // robotId, ownerId, projectId: also set through the relation (robot: { connect })
+  const rel = field.endsWith("Id") ? data[field.slice(0, -2)] : undefined;
+  if (rel && typeof rel === "object") {
+    if (rel.disconnect) return { value: null };
+    if (rel.connect?.id) return { value: rel.connect.id };
   }
   if (!(field in data)) return undefined;
   const v = data[field];
@@ -399,13 +435,18 @@ interface Entry {
   action: "created" | "updated" | "deleted"; changes: FieldChange[];
 }
 
-async function lookupNames(base: PrismaClient, users: string[], tasks: string[], robots: string[]): Promise<Map<string, string>> {
-  const [u, t, r] = await Promise.all([
-    users.length ? base.user.findMany({ where: { id: { in: users } }, select: { id: true, name: true } }) : [],
-    tasks.length ? base.task.findMany({ where: { id: { in: tasks } }, select: { id: true, name: true } }) : [],
-    robots.length ? base.robot.findMany({ where: { id: { in: robots } }, select: { id: true, name: true } }) : [],
+interface Ids { user: Set<string>; task: Set<string>; robot: Set<string>; project: Set<string> }
+
+async function lookupNames(base: PrismaClient, ids: Ids): Promise<Map<string, string>> {
+  const sel = { id: true, name: true } as const;
+  const where = (s: Set<string>) => ({ id: { in: [...s] } });
+  const [u, t, r, p] = await Promise.all([
+    ids.user.size ? base.user.findMany({ where: where(ids.user), select: sel }) : [],
+    ids.task.size ? base.task.findMany({ where: where(ids.task), select: sel }) : [],
+    ids.robot.size ? base.robot.findMany({ where: where(ids.robot), select: sel }) : [],
+    ids.project.size ? base.project.findMany({ where: where(ids.project), select: sel }) : [],
   ]);
-  return new Map([...u, ...t, ...r].map((x) => [x.id, x.name]));
+  return new Map([...u, ...t, ...r, ...p].map((x) => [x.id, x.name]));
 }
 
 function beforeSelect(spec: Spec) {
@@ -416,8 +457,8 @@ function beforeSelect(spec: Spec) {
 }
 
 async function diffRows(base: PrismaClient, spec: Spec, rows: Row[], data: Row): Promise<Entry[]> {
-  // Names for robots and lists, before and after
-  const users = new Set<string>(), tasks = new Set<string>(), robots = new Set<string>();
+  // Names for robots, people, projects and lists, before and after
+  const ids: Ids = { user: new Set(), task: new Set(), robot: new Set(), project: new Set() };
   const after = rows.map((row) => {
     const lists: Record<string, { from: string[]; to: string[] }> = {};
     for (const [l, def] of Object.entries(spec.lists ?? {})) {
@@ -425,16 +466,18 @@ async function diffRows(base: PrismaClient, spec: Spec, rows: Row[], data: Row):
       const to = newList(data[l], from);
       if (!to) continue;
       lists[l] = { from, to };
-      for (const id of [...from, ...to]) (def.of === "user" ? users : tasks).add(id);
+      for (const id of [...from, ...to]) ids[def.of].add(id);
     }
     return lists;
   });
-  if ("robotId" in spec.fields) {
-    for (const row of rows) if (row.robotId) robots.add(row.robotId);
-    const nv = newValue(data, "robotId");
-    if (nv?.value) robots.add(String(nv.value));
+  for (const [f, def] of Object.entries(spec.fields)) {
+    if (!isNamed(def.kind)) continue;
+    const nv = newValue(data, f);
+    if (!nv) continue;
+    for (const row of rows) if (row[f]) ids[def.kind].add(String(row[f]));
+    if (nv.value) ids[def.kind].add(String(nv.value));
   }
-  const names = await lookupNames(base, [...users], [...tasks], [...robots]);
+  const names = await lookupNames(base, ids);
 
   const out: Entry[] = [];
   rows.forEach((row, i) => {

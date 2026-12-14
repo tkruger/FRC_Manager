@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,18 +12,27 @@ import {
   shortDate,
   isOverdue,
 } from "@/lib/schedule-helpers";
+import { useTodayKey } from "@/components/TodayProvider";
 import { TaskModal, clearOpenTaskParam } from "./TaskModal";
-import type { TaskModalData } from "./TaskModal";
+import type { ProjectOption, TaskModalData } from "./TaskModal";
 import type { TaskStatus } from "@/generated/prisma";
 import { subTeamNote } from "@/lib/kanban-style";
+import { HealthDot } from "@/components/projects/Health";
+import { dueFromProject, effectiveDue, projectHref } from "@/lib/projects";
 
-type SortKey = "name" | "status" | "priority" | "dueDate" | "subTeam";
+type SortKey = "name" | "status" | "priority" | "dueDate" | "subTeam" | "project";
+
+/** Project filter: everything, tasks in no project, or one project's id */
+const ALL = "";
+const NONE = "none";
 
 interface Props {
   tasks: TaskModalData[];
   allTasks: { id: string; name: string; status: string; dueDate?: string | null }[];
   allMembers: { id: string; name: string }[];
   allRobots: { id: string; displayName: string }[];
+  /** Open projects, for the filter and the task card's Project picker */
+  projects?: ProjectOption[];
   kickoffDate?: string;
   endDate?: string;
 }
@@ -37,14 +47,17 @@ export function ListView({
   allTasks,
   allMembers,
   allRobots,
+  projects = [],
   kickoffDate,
   endDate,
   openTask,
 }: Props & { /** Opened on arrival (?task=<id>) */ openTask?: TaskModalData | null }) {
   const router = useRouter();
+  const todayKey = useTodayKey();
   const [selectedTask, setSelectedTask] = useState<TaskModalData | null>(openTask ?? null);
   const [filterSubteam, setFilterSubteam] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [filterProject, setFilterProject] = useState(ALL);
   const [sortKey, setSortKey] = useState<SortKey>("priority");
   const [sortAsc, setSortAsc] = useState(true);
 
@@ -53,10 +66,20 @@ export function ListView({
     else { setSortKey(key); setSortAsc(true); }
   }
 
+  // Projects to filter by: the open ones, plus any (done) project a listed task is in
+  const projectNames = new Map(projects.map((p) => [p.id, p.name]));
+  for (const t of tasks) if (t.project && !projectNames.has(t.project.id)) projectNames.set(t.project.id, t.project.name);
+  const projectFilterOptions = [...projectNames].sort((a, b) => a[1].localeCompare(b[1]));
+
+  // Its own due date, or its project's (YYYY-MM-DD…, "" for none) — sorts like the dates
+  const dueKey = (t: TaskModalData) => effectiveDue(t)?.toISOString() ?? "";
+
   const sorted = [...tasks]
     .filter((t) => {
       if (filterSubteam && t.subTeam !== filterSubteam) return false;
       if (filterStatus && t.status !== filterStatus) return false;
+      if (filterProject === NONE && t.project) return false;
+      if (filterProject !== ALL && filterProject !== NONE && t.project?.id !== filterProject) return false;
       return true;
     })
     .sort((a, b) => {
@@ -66,11 +89,13 @@ export function ListView({
       } else if (sortKey === "status") {
         cmp = (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
       } else if (sortKey === "dueDate") {
-        cmp = (a.dueDate ?? "").localeCompare(b.dueDate ?? "");
+        cmp = dueKey(a).localeCompare(dueKey(b));
       } else if (sortKey === "name") {
         cmp = a.name.localeCompare(b.name);
       } else if (sortKey === "subTeam") {
         cmp = (a.subTeam ?? "").localeCompare(b.subTeam ?? "");
+      } else if (sortKey === "project") {
+        cmp = (a.project?.name ?? "").localeCompare(b.project?.name ?? "");
       }
       return sortAsc ? cmp : -cmp;
     });
@@ -108,9 +133,24 @@ export function ListView({
           <option value="COMPLETE">Complete</option>
         </select>
 
-        {(filterSubteam || filterStatus) && (
+        {projectFilterOptions.length > 0 && (
+          <select
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+            aria-label="Project"
+            className="text-sm rounded-md border border-(--color-border) bg-(--color-surface) text-(--color-text-primary) px-2 py-1.5 max-w-full"
+          >
+            <option value={ALL}>All projects</option>
+            <option value={NONE}>No project</option>
+            {projectFilterOptions.map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        )}
+
+        {(filterSubteam || filterStatus || filterProject) && (
           <button
-            onClick={() => { setFilterSubteam(""); setFilterStatus(""); }}
+            onClick={() => { setFilterSubteam(""); setFilterStatus(""); setFilterProject(ALL); }}
             className="text-sm text-(--color-text-secondary) hover:text-(--color-danger) transition-colors"
           >
             Clear filters
@@ -130,16 +170,18 @@ export function ListView({
               {(
                 [
                   ["name",    "Task"],
+                  // Secondary: hidden on small screens
+                  ["project", "Project", "hidden md:table-cell"],
                   ["subTeam", "Sub-team"],
                   ["status",  "Status"],
                   ["priority","Priority"],
                   ["dueDate", "Due date"],
-                ] as [SortKey, string][]
-              ).map(([key, label]) => (
+                ] as [SortKey, string, string?][]
+              ).map(([key, label, cls]) => (
                 <th
                   key={key}
                   onClick={() => toggleSort(key)}
-                  className="text-left px-4 py-3 text-label font-semibold text-(--color-text-secondary) cursor-pointer select-none hover:text-(--color-text-primary) transition-colors whitespace-nowrap"
+                  className={`text-left px-4 py-3 text-label font-semibold text-(--color-text-secondary) cursor-pointer select-none hover:text-(--color-text-primary) transition-colors whitespace-nowrap ${cls ?? ""}`}
                 >
                   {label}<SortIcon col={key} />
                 </th>
@@ -152,7 +194,7 @@ export function ListView({
           <tbody>
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={6} className="text-center py-12 text-(--color-text-secondary)">
+                <td colSpan={7} className="text-center py-12 text-(--color-text-secondary)">
                   No tasks match your filters
                 </td>
               </tr>
@@ -161,10 +203,10 @@ export function ListView({
                 const stColor = SUBTEAM_COLORS[task.subTeam ?? ""] ?? "#64748B";
                 const statusCfg = STATUS_CONFIG[task.status as TaskStatus];
                 const priorityCfg = PRIORITY_CONFIG[task.priority as keyof typeof PRIORITY_CONFIG];
-                const overdue = isOverdue({
-                  dueDate: task.dueDate ? new Date(task.dueDate) : null,
-                  status: task.status as TaskStatus,
-                });
+                const overdue = isOverdue({ dueDate: task.dueDate, status: task.status, project: task.project }, todayKey);
+                // No due date of its own: due with its project
+                const due = effectiveDue(task);
+                const fromProject = dueFromProject(task);
 
                 return (
                   <tr
@@ -179,6 +221,30 @@ export function ListView({
                         {task.isMilestone && <span className="text-(--color-primary) mr-1">◆</span>}
                         {task.name}
                       </span>
+                      {/* Small screens hide the Project column: show it under the name */}
+                      {task.project && (
+                        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-(--color-text-secondary) md:hidden">
+                          <HealthDot health={task.project.health} />
+                          <span className="truncate">{task.project.name}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="hidden md:table-cell px-4 py-3 max-w-56">
+                      {task.project ? (
+                        <p className="text-small">
+                          {/* Opens the project, not the task */}
+                          <Link
+                            href={projectHref(task.project.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex max-w-full items-center gap-1.5 text-(--color-text-primary) hover:text-(--color-primary) hover:underline"
+                          >
+                            <HealthDot health={task.project.health} />
+                            <span className="min-w-0 truncate">{task.project.name}</span>
+                          </Link>
+                        </p>
+                      ) : (
+                        <span className="text-(--color-text-disabled)">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {task.subTeam ? (
@@ -199,8 +265,12 @@ export function ListView({
                         {priorityCfg?.label ?? task.priority}
                       </Badge>
                     </td>
-                    <td className={`px-4 py-3 text-sm whitespace-nowrap ${overdue ? "text-(--color-danger) font-medium" : "text-(--color-text-secondary)"}`}>
-                      {task.dueDate ? shortDate(task.dueDate) : "—"}
+                    <td
+                      className={`px-4 py-3 text-sm whitespace-nowrap ${overdue ? "text-(--color-danger) font-medium" : "text-(--color-text-secondary)"}`}
+                      title={fromProject ? `No date of its own: due with ${task.project?.name}` : undefined}
+                    >
+                      {fromProject && <span className={overdue ? "" : "opacity-75"}>by </span>}
+                      {due ? shortDate(due) : "—"}
                       {overdue && " ⚠"}
                     </td>
                     <td className="px-4 py-3">
@@ -240,6 +310,7 @@ export function ListView({
           allTasks={allTasks}
           allMembers={allMembers}
           allRobots={allRobots}
+          projects={projects}
           kickoffDate={kickoffDate}
           endDate={endDate}
           onClose={() => { setSelectedTask(null); clearOpenTaskParam(); }}

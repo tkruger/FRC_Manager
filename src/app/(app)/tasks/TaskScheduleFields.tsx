@@ -16,7 +16,7 @@ export type ScheduleMode = "dates" | "auto";
  * worked out, and follow them when they move). Submits scheduleMode, startDate/dueDate or
  * durationDays/lagDays.
  */
-export function TaskScheduleFields({ initial, prereqDues, kickoffDate, endDate, due, onDueChange }: {
+export function TaskScheduleFields({ initial, prereqDues, kickoffDate, endDate, due, onDueChange, project }: {
   initial?: { autoSchedule?: boolean; startDate?: string | null; dueDate?: string | null; durationDays?: number | null; lagDays?: number };
   /** Due dates (ISO) of the prerequisites picked in the form */
   prereqDues: (string | null)[];
@@ -25,6 +25,8 @@ export function TaskScheduleFields({ initial, prereqDues, kickoffDate, endDate, 
   /** The due date field, when the parent needs to follow it (YYYY-MM-DD) */
   due?: string;
   onDueChange?: (value: string) => void;
+  /** The project picked in the form: with no due date the task is due with it */
+  project?: { name: string; dueDate: string } | null;
 }) {
   const hasPrereqs = prereqDues.length > 0;
   const [mode, setMode] = useState<ScheduleMode>(initial?.autoSchedule ? "auto" : "dates");
@@ -57,6 +59,19 @@ export function TaskScheduleFields({ initial, prereqDues, kickoffDate, endDate, 
   const lenN = milestone ? 0 : Math.max(1, Math.round(Number(length) || 1));
   const dues = prereqDues.filter((d): d is string => !!d).map((d) => new Date(d).getTime());
   const start = dues.length ? new Date(Math.max(...dues) + lagN * DAY) : null;
+
+  // In a project: no due date means due with it; a later one is allowed but flagged
+  const taskDue = auto ? (start ? toDateVal(new Date(start.getTime() + Math.max(0, lenN - 1) * DAY).toISOString()) : "") : dueValue;
+  const projectDue = project ? toDateVal(project.dueDate) : "";
+  const projectHint = !project ? null : !taskDue ? (
+    <p className="text-small text-(--color-text-secondary)">
+      Optional — due with {project.name} on {show(new Date(project.dueDate))}.
+    </p>
+  ) : taskDue > projectDue ? (
+    <p className="text-small text-(--color-warning)" role="status">
+      ⚠ This is after {project.name} is due ({show(new Date(project.dueDate))}). You can still save it.
+    </p>
+  ) : null;
 
   const tab = (on: boolean) =>
     `rounded px-3 py-1.5 text-sm font-medium ${on ? "bg-(--color-surface) text-(--color-text-primary) shadow-sm" : "text-(--color-text-secondary)"}`;
@@ -108,9 +123,11 @@ export function TaskScheduleFields({ initial, prereqDues, kickoffDate, endDate, 
         <div className="grid grid-cols-2 gap-4 [&>*]:min-w-0">
           <Field label="Start date" name="startDate" type="date" min={kickoffDate} max={endDate} defaultValue={toDateVal(initial?.startDate)} />
           <Field label="Due date" name="dueDate" type="date" min={kickoffDate} max={endDate} value={dueValue} onChange={(e) => setDue(e.target.value)} />
-          <LinkedDates start="startDate" end="dueDate" />
+          {/* In a project an empty due date means "with the project", so don't fill it in */}
+          {!project && <LinkedDates start="startDate" end="dueDate" />}
         </div>
       )}
+      {projectHint}
       <input type="hidden" name="scheduleMode" value={auto ? "auto" : "dates"} />
     </div>
   );

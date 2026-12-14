@@ -23,6 +23,11 @@ const TABS = [
     baseHref: "/tasks?view=list",
     match: (p: string, v: string) => p === "/tasks" && v === "list",
   },
+  {
+    label: "Projects",
+    baseHref: "/tasks/projects",
+    match: (p: string) => p.startsWith("/tasks/projects"),
+  },
 ];
 
 function PersonIcon({ className }: { className?: string }) {
@@ -47,6 +52,9 @@ export function TasksTabBar() {
   const searchParams = useSearchParams();
   const view        = searchParams.get("view") ?? "";
   const showMineOnly = searchParams.get("mine") !== "0";
+  // On Projects, "mine" is the projects I own or have tasks in
+  const onProjects   = pathname.startsWith("/tasks/projects");
+  const noun         = onProjects ? "projects" : "tasks";
 
   // On mount: if URL has no explicit mine param, apply saved preference
   useEffect(() => {
@@ -86,16 +94,16 @@ export function TasksTabBar() {
   }
 
   return (
-    <div className="flex items-center justify-between border-b border-(--color-border)">
-      {/* View tabs */}
-      <div className="flex gap-0.5">
+    <div className="flex items-center justify-between gap-2 border-b border-(--color-border)">
+      {/* View tabs (scroll sideways on a narrow phone rather than wrap) */}
+      <div className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {TABS.map((tab) => {
           const active = tab.match(pathname, view);
           return (
             <Link
               key={tab.label}
               href={tabHref(tab.baseHref)}
-              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              className={`shrink-0 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 active
                   ? "text-(--color-primary) border-(--color-primary) bg-(--color-surface-overlay)"
                   : "text-(--color-text-secondary) border-transparent hover:text-(--color-text-primary) hover:bg-(--color-surface-overlay)"
@@ -108,10 +116,10 @@ export function TasksTabBar() {
       </div>
 
       {/* My tasks / All tasks toggle — persisted in localStorage */}
-      <div className="flex items-center py-1 pr-1">
+      <div className="flex shrink-0 items-center py-1 pr-1">
         <button
           onClick={handleToggle}
-          title={showMineOnly ? "Showing my tasks — click to show all" : "Showing all tasks — click to show mine only"}
+          title={showMineOnly ? `Showing my ${noun} — click to show all` : `Showing all ${noun} — click to show mine only`}
           className={cn(
             "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all border",
             showMineOnly
@@ -122,7 +130,9 @@ export function TasksTabBar() {
           {showMineOnly
             ? <PersonIcon className="shrink-0" />
             : <PeopleIcon className="shrink-0" />}
-          <span>{showMineOnly ? "My tasks" : "All tasks"}</span>
+          {/* Phones: just "Mine" / "All", so four tabs fit */}
+          <span className="sm:hidden">{showMineOnly ? "Mine" : "All"}</span>
+          <span className="hidden sm:inline">{showMineOnly ? `My ${noun}` : `All ${noun}`}</span>
         </button>
       </div>
     </div>

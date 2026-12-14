@@ -24,7 +24,10 @@ export interface PresenterTask {
   milestone: boolean;
   /** Calendar days, YYYY-MM-DD */
   start: string | null;
+  /** Its own due date, or its project's when it has none */
   due: string | null;
+  /** The project whose due date it takes (it has none of its own) */
+  project: string | null;
   /** The day it was completed */
   done: string | null;
   people: string[];
@@ -128,7 +131,9 @@ function Card({ t, today }: { t: PresenterTask; today: string }) {
         {t.milestone && "◆ "}{done && "✓ "}{t.name}
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 16, fontWeight: 600, whiteSpace: "nowrap" }}>
-        <span style={{ color: due?.late ? "#b91c1c" : "#3f4655" }}>{due?.text ?? (t.subTeam ? TEAM_LABEL[t.subTeam] : "")}</span>
+        <span style={{ color: due?.late ? "#b91c1c" : "#3f4655", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {due ? `${due.text}${t.project ? ` · ${t.project}` : ""}` : t.subTeam ? TEAM_LABEL[t.subTeam] : ""}
+        </span>
         <span style={{ color: "#3f4655", overflow: "hidden", textOverflow: "ellipsis" }}>{t.people.slice(0, 3).join(", ")}{t.people.length > 3 ? ` +${t.people.length - 3}` : ""}</span>
       </div>
     </div>
@@ -209,6 +214,7 @@ function Timeline({ rows, days, today, events, page, pages }: {
                 <span style={{ width: 12, height: 12, borderRadius: 6, background: teamColor(t.subTeam), flexShrink: 0 }} />
                 <span style={{ fontSize: 21, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: done ? C.muted : C.text, textDecoration: done ? "line-through" : "none" }}>
                   {t.name}
+                  {t.project && <span style={{ color: C.faint, fontWeight: 500 }}> · {t.project}</span>}
                 </span>
               </div>
               <div style={{ position: "relative", flex: 1, height: "100%" }}>
@@ -218,6 +224,8 @@ function Timeline({ rows, days, today, events, page, pages }: {
                 ) : (
                   <div style={{ position: "absolute", top: 8, height: ROW_H - 16, left, width, borderRadius: 8,
                     background: late ? C.danger : teamColor(t.subTeam), opacity: done ? 0.45 : 1,
+                    // Due on its project's date (none of its own): a dashed outline
+                    ...(t.project && !late ? { background: `color-mix(in srgb, ${teamColor(t.subTeam)} 35%, transparent)`, border: `2px dashed ${teamColor(t.subTeam)}` } : {}),
                     display: "flex", alignItems: "center", padding: "0 10px", fontSize: 15, fontWeight: 700, color: "#fff", whiteSpace: "nowrap", overflow: "hidden" }}>
                     {late ? `${dayNum(today) - dayNum(t.to)}d late` : done ? "✓ Done" : t.people.slice(0, 2).join(", ")}
                     {runsOn && <span style={{ marginLeft: "auto", paddingLeft: 6 }}>→ {fmtDay(t.to, { month: "short", day: "numeric" })}</span>}

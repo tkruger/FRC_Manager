@@ -287,7 +287,7 @@ export default function IntegrationGuidePage() {
         <H3>Uploads, records and clean-up</H3>
         <ul className="list">
           <li>Uploaded files are checked by their actual contents and size, not by their name.</li>
-          <li>Changes to orders, tasks, meetings, members, expenses and broadcasts are recorded in the <b>Audit log</b> — who changed what, and when.</li>
+          <li>Changes to orders, tasks, projects, meetings, members, expenses and broadcasts are recorded in the <b>Audit log</b> — who changed what, and when.</li>
           <li>Old data is cleared on a schedule: change history after a year, read notifications after 90 days, logs and expired links sooner. Deleting a member with history erases their personal details.</li>
           <li>The site sends security headers that stop it being framed by other sites and limit what scripts can run.</li>
         </ul>

@@ -6,6 +6,7 @@ import { updateTaskStatusAction } from "@/app/actions/tasks";
 import { STATUS_CONFIG, STATUS_OPTIONS } from "@/lib/schedule-helpers";
 import type { TaskStatus } from "@/generated/prisma";
 import { useViewOnly } from "@/components/access/ViewOnly";
+import { showProjectPrompt } from "@/components/projects/ProjectPrompt";
 
 export function TaskStatusButton({ taskId, currentStatus }: { taskId: string; currentStatus: string }) {
   const router = useRouter();
@@ -16,7 +17,9 @@ export function TaskStatusButton({ taskId, currentStatus }: { taskId: string; cu
   function handleChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const newStatus = e.target.value as TaskStatus;
     startTransition(async () => {
-      await updateTaskStatusAction(taskId, newStatus);
+      const res = await updateTaskStatusAction(taskId, newStatus);
+      // Finished a task in a project: ask how the project is going
+      showProjectPrompt(res.projectPrompt);
       router.refresh();
     });
   }

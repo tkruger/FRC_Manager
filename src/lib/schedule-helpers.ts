@@ -69,10 +69,24 @@ export function shortDate(d: Date | string | null | undefined): string {
   return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-/** Returns true if dueDate is in the past and task is not complete */
-export function isOverdue(task: { dueDate: Date | null; status: TaskStatus }): boolean {
-  if (!task.dueDate || task.status === "COMPLETE") return false;
-  return task.dueDate < new Date();
+/** Today's date (YYYY-MM-DD) where the viewer is — pages pass the team's day instead when they have it */
+export function localDayKey(at: Date = new Date()): string {
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * True if the task isn't complete and its due day is before today — a task due today isn't
+ * overdue until tomorrow. A task with no due date of its own is due with its project (pass
+ * `project` to count that). `todayKey`: the team's day (YYYY-MM-DD); defaults to the viewer's.
+ */
+export function isOverdue(task: {
+  dueDate: Date | string | null;
+  status: TaskStatus | string;
+  project?: { dueDate: Date | string | null } | null;
+}, todayKey: string = localDayKey()): boolean {
+  const due = task.dueDate ?? task.project?.dueDate ?? null;
+  if (!due || task.status === "COMPLETE") return false;
+  return new Date(due).toISOString().slice(0, 10) < todayKey;
 }
 
 /** Count build days between two dates given the team's meeting days */

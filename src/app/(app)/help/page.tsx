@@ -11,6 +11,7 @@ export const metadata = { title: "Help & guide — FRC Manager" };
 const SECTIONS: { id: HelpTopic; title: string }[] = [
   { id: "getting-started", title: "Getting started" },
   { id: "tasks",           title: "Tasks" },
+  { id: "projects",        title: "Projects" },
   { id: "templates",       title: "Task templates" },
   { id: "season",          title: "Season, robots & competitions" },
   { id: "calendar",        title: "Meeting calendar" },
@@ -96,7 +97,33 @@ export default function HelpPage() {
           <li>Moving the due date of a task with fixed-date tasks after it offers to <b>move what comes after it</b> by the same number of days. Finished tasks stay put; untick the box to move just this one.</li>
           <li><b>Details</b> holds a task's notes — steps, links, checklists — and shows when the task is opened (not on cards or lists, which stay short). It&apos;s written in Markdown: use the buttons (bold, italic, heading, lists, checklist, link, code, quote) or type it (<code>**bold**</code>, <code>- [ ] to do</code>), and check it on the <b>Preview</b> tab.</li>
           <li>Marking a task <b>Blocked</b> notifies its assignees, Build Leads and Head Mentors.</li>
+          <li>A task can be part of a <a href="#projects" className="link">project</a>. With no due date of its own, it&apos;s due when the project is.</li>
           <li>The progress card at the top shows how far through the build season you are and how each sub-team is doing. Tap it to collapse it.</li>
+        </ul>
+      </Section>
+
+      <Section id="projects" title="Projects">
+        <p>A project is a bigger piece of work with its own due date — the intake, a new drive base, the pit display — made up of tasks. A task can be in one project or none. Find them on the <b>Projects</b> tab of Tasks; a project&apos;s page shows its tasks, how much is done and how it&apos;s going.</p>
+        <H3>Due dates</H3>
+        <ul className="list">
+          <li>Every project has a <b>due date</b>; a start date is optional.</li>
+          <li>Tasks in a project don&apos;t need dates of their own: a task with no due date is <b>due when the project is</b> — in lists, filters and due-date reminders.</li>
+          <li>A task can still have its own due date. If it&apos;s after the project&apos;s, you&apos;ll see a warning, but it&apos;s saved.</li>
+          <li>A project can span sub-teams. Its sub-team and robot are just what new tasks in it start with.</li>
+        </ul>
+        <H3>On track, at risk or off track</H3>
+        <ul className="list">
+          <li>Each project is marked <b>On track</b>, <b>At risk</b> or <b>Off track</b>, with an optional short note (&ldquo;waiting on gearbox parts&rdquo;). A person sets it: the project&apos;s <b>owner</b>, a Head Mentor, Team Leadership or a Build Lead.</li>
+          <li>The app shows a <b>suggested</b> status from how much is done compared with how much of the time has passed, any blocked tasks, and whether the due date has gone by. It&apos;s only a hint — it never changes the status on its own.</li>
+          <li>When the owner or a lead finishes a task in a project, they&apos;re asked how the project is going — at most once a day per project, and always when its last task is done (with the option to mark the project done).</li>
+          <li>When someone else finishes one, the owner gets a notification instead (<b>Projects I own</b> in Settings → Notifications).</li>
+          <li>The owner also gets a heads-up <b>7 days</b> and <b>2 days</b> before the project is due, while it still has work open.</li>
+        </ul>
+        <H3>Who can do what</H3>
+        <ul className="list">
+          <li>Anyone who can edit tasks can start a project (they own it unless they pick someone else), add tasks to it, take them out, and quick-add tasks on its page.</li>
+          <li>The owner and the leads edit it, set its status, mark it done and delete it. Deleting a project keeps its tasks unless you choose to delete them too.</li>
+          <li>View-only accounts (parents) can see projects but can&apos;t change them.</li>
         </ul>
       </Section>
 
@@ -340,8 +367,8 @@ export default function HelpPage() {
           <li><b>Scan</b> reads a tool&apos;s QR code or asset tag to check it in or out quickly — or to move it: scan the tool, then <b>Scan where it&apos;s going</b> and scan a location.</li>
           <li><b>Locations</b> are the shelves, cabinets, totes and cases tools live in. Each has its own code (LOC-0001, …). Scan a location to see what&apos;s there, or to scan tools into it one after another. Build Leads, Inventory Admins, Team Leadership and Head Mentors add and rename locations.</li>
           <li><b>Pack lists</b>: Team Leadership and Head Mentors keep a master list of what comes to every competition — tool groups (&ldquo;Drill × 2&rdquo;; any drills count) and other items (&ldquo;Battery cart&rdquo;) — and <b>start packing</b> for an event. While packing, a banner on the Tools page lets anyone help: scan a tote or case, then every tool going into it, and tick off the other items. Packing is a checklist only; it doesn&apos;t check tools out. Print it to see what&apos;s in each tote at the event.</li>
-          <li><b>Audit log</b> (Team Leadership, Head Mentors and the Safety Captain): every tool check-out and check-in, every safety report, and every change to orders, tasks, meetings and members between two dates — print it or <b>Export CSV</b> for a spreadsheet. Open it from your profile menu (top right).</li>
-          <li><b>History</b> — every order, task and meeting has a <b>History</b> list (at the bottom of the order page, task card or meeting), and so does each member on Team members (name, email, phone, account status, roles, volunteer clearance, password changes — never the password): who changed what, from what to what, and when. When a member is deleted, their name and contact details are erased from the history too. Changes are kept for a year.</li>
+          <li><b>Audit log</b> (Team Leadership, Head Mentors and the Safety Captain): every tool check-out and check-in, every safety report, and every change to orders, tasks, projects, meetings and members between two dates — print it or <b>Export CSV</b> for a spreadsheet. Open it from your profile menu (top right).</li>
+          <li><b>History</b> — every order, task, project and meeting has a <b>History</b> list (at the bottom of the order page, task card, project page or meeting), and so does each member on Team members (name, email, phone, account status, roles, volunteer clearance, password changes — never the password): who changed what, from what to what, and when. When a member is deleted, their name and contact details are erased from the history too. Changes are kept for a year.</li>
           <li>You&apos;ll get a reminder when a tool is due back today and each day it&apos;s overdue.</li>
         </ul>
       </Section>
@@ -445,7 +472,7 @@ export default function HelpPage() {
         <ul className="list">
           <li><b>Purchasing</b> — orders waiting on you (with reminders until you act), updates on your own orders, low stock. Orders waiting on you and updates on your own orders are emailed too unless you turn email off.</li>
           <li><b>Meetings</b> — a reminder the day before and shortly before each meeting, and any changes or cancellations.</li>
-          <li><b>Tasks</b> — when you&apos;re assigned, a morning digest of overdue and upcoming tasks, blocked tasks, and your open tasks as each meeting starts.</li>
+          <li><b>Tasks</b> — when you&apos;re assigned, a morning digest of overdue and upcoming tasks, blocked tasks, and your open tasks as each meeting starts. For projects you own: when someone finishes one of its tasks, and a heads-up before it&apos;s due.</li>
           <li><b>Competitions</b> — a daily countdown each morning for the 30 days before every event.</li>
           <li><b>Tools &amp; safety</b> — tool returns, expiring certifications, safety incidents.</li>
           <li><b>Volunteers</b> — requests to cover a meeting, sign-up confirmations and the day-before reminder with instructions; for coordinators, meetings short of adults. These are emailed too unless you turn email off.</li>
@@ -474,13 +501,13 @@ export default function HelpPage() {
         <Table
           head={["Role", "Can also…"]}
           rows={[
-            ["Team Member", "Use tasks, tools, inventory and the calendar; place orders and mark items arrived; report incidents."],
-            ["Build Lead", "Manage meetings and task templates, edit robots and tools."],
+            ["Team Member", "Use tasks, tools, inventory and the calendar; start projects; place orders and mark items arrived; report incidents."],
+            ["Build Lead", "Manage meetings and task templates, edit robots and tools, and edit any project and set its status."],
             ["Inventory Admin", "Manage inventory and tools, award certifications."],
             ["Order Approver", "Approve or deny orders, and edit open ones. (The budget is the Head Mentor's.)"],
             ["Safety Captain", "Award and revoke certifications; notified of safety incidents."],
             ["Buyer", "Get approved items to order, export the purchasing CSV, add tracking links or numbers and set item statuses."],
-            ["Team Leadership", "Approve members and give the Team roles (Team Member, Build Lead, Inventory Admin, Safety Captain, Team Leadership), invite people, manage meetings, Discord and the team time zone; act as captains on orders (Buyer page, item statuses); view the purchase workflow."],
+            ["Team Leadership", "Approve members and give the Team roles (Team Member, Build Lead, Inventory Admin, Safety Captain, Team Leadership), invite people, manage meetings, Discord and the team time zone; edit any project and set its status; act as captains on orders (Buyer page, item statuses); view the purchase workflow."],
             ["Mentor", "The same as Team Member — add other roles for more."],
             ["Parent", "View-only: see tasks, tools, inventory, the calendar and safety (not orders or robots), help pack for competitions and scan tools into locations. Once cleared, sign up to volunteer at meetings."],
             ["Treasurer", "Review expense claims: approve them (recording them in the budget) or deny them, and mark refunds paid."],

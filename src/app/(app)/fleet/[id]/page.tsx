@@ -11,6 +11,8 @@ import { WeightLogger } from "./WeightLogger";
 import { EditRobotDialog } from "@/components/fleet/EditRobotDialog";
 import { PrecheckCard } from "@/components/fleet/PrecheckCard";
 import { ROBOT_EDIT_ROLES } from "@/lib/rbac";
+import { dueFromProject, effectiveDue } from "@/lib/projects";
+import { shortDate } from "@/lib/schedule-helpers";
 
 const ROBOT_WEIGHT_LIMIT = 115;
 
@@ -36,11 +38,18 @@ export default async function RobotDetailPage({ params }: { params: Promise<{ id
         orderBy: { subsystem: "asc" },
       },
       weightSnaps: { orderBy: { createdAt: "desc" }, take: 10 },
-      tasks: { where: { status: { not: "COMPLETE" } }, select: { id: true, name: true, status: true, dueDate: true }, orderBy: { dueDate: "asc" }, take: 5 },
+      tasks: {
+        where: { status: { not: "COMPLETE" } },
+        select: { id: true, name: true, status: true, dueDate: true, project: { select: { name: true, dueDate: true } } },
+      },
     },
   });
 
   if (!robot) notFound();
+
+  // The 5 open tasks due soonest — a task with no date of its own is due with its project
+  const dueAt = (t: (typeof robot.tasks)[number]) => (t.dueDate ?? t.project?.dueDate)?.getTime() ?? Infinity;
+  const openTasks = [...robot.tasks].sort((a, b) => dueAt(a) - dueAt(b)).slice(0, 5);
 
   const canEdit = session.user.roles.some((r) => ROBOT_EDIT_ROLES.includes(r));
 
@@ -164,18 +173,21 @@ export default async function RobotDetailPage({ params }: { params: Promise<{ id
       )}
 
       {/* Open tasks */}
-      {robot.tasks.length > 0 && (
+      {openTasks.length > 0 && (
         <div className="card">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-h3 text-(--color-text-primary)">Open tasks</h2>
             <Link href={`/schedule/tasks?robotId=${robot.id}`} className="text-small text-(--color-secondary) hover:underline">All</Link>
           </div>
           <div className="space-y-2">
-            {robot.tasks.map((t) => (
+            {openTasks.map((t) => (
               <Link key={t.id} href={`/tasks?mine=0&task=${t.id}`}
                 className="flex items-center justify-between py-2 border-b border-(--color-border) last:border-0 hover:text-(--color-primary) transition-colors">
                 <span className="text-sm text-(--color-text-primary)">{t.name}</span>
-                <span className="text-small text-(--color-text-secondary)">{t.dueDate ? formatDate(t.dueDate) : "No due date"}</span>
+                <span className="text-small text-(--color-text-secondary)">
+                  {/* With no due date of its own, it's due with its project */}
+                  {effectiveDue(t) ? `${shortDate(effectiveDue(t))}${dueFromProject(t) ? ` · ${t.project!.name}` : ""}` : "No due date"}
+                </span>
               </Link>
             ))}
           </div>

@@ -29,7 +29,7 @@ export async function rescheduleAfter(seasonId: string, changedIds: string[]): P
     where:  { seasonId },
     select: {
       id: true, status: true, isMilestone: true, autoSchedule: true, durationDays: true, lagDays: true,
-      startDate: true, dueDate: true, prerequisites: { select: { id: true } },
+      startDate: true, dueDate: true, prerequisites: { select: { id: true } }, project: { select: { dueDate: true } },
     },
   });
   const byId = new Map(tasks.map((t) => [t.id, { ...t, prereqs: t.prerequisites.map((p) => p.id) }]));
@@ -57,7 +57,8 @@ export async function rescheduleAfter(seasonId: string, changedIds: string[]): P
       if (t.prereqs.some((p) => waiting.has(p))) continue;
       waiting.delete(id);
       progress = true;
-      const dates = datesAfter(t.prereqs.map((p) => byId.get(p)?.dueDate ?? null), t.lagDays, t.durationDays, t.isMilestone);
+      // A prerequisite with no due date of its own is due with its project
+      const dates = datesAfter(t.prereqs.map((p) => { const q = byId.get(p); return q?.dueDate ?? q?.project?.dueDate ?? null; }), t.lagDays, t.durationDays, t.isMilestone);
       if (!dates) continue;
       if (t.startDate?.getTime() !== dates.start.getTime() || t.dueDate?.getTime() !== dates.due.getTime()) {
         updates.push({ id, startDate: dates.start, dueDate: dates.due });

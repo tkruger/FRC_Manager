@@ -3,6 +3,7 @@
 import { ShareButton } from "@/components/ShareButton";
 import { subTeamNote } from "@/lib/kanban-style";
 import { useState, useTransition, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { ChangeHistory } from "@/components/history/ChangeHistory";
@@ -16,10 +17,33 @@ import { TaskScheduleFields } from "./TaskScheduleFields";
 import { Select } from "@/components/ui/select";
 import { updateTaskAction, updateTaskStatusAction, deleteTaskAction } from "@/app/actions/tasks";
 import { STATUS_CONFIG, PRIORITY_CONFIG, SUBTEAM_COLORS, SUBTEAM_OPTIONS, PRIORITY_OPTIONS, STATUS_OPTIONS, shortDate, isOverdue } from "@/lib/schedule-helpers";
+import { useTodayKey } from "@/components/TodayProvider";
 import { formatDate } from "@/lib/utils";
-import type { TaskStatus, TaskPriority, SubTeam } from "@/generated/prisma";
+import type { TaskStatus, TaskPriority, SubTeam, ProjectHealth } from "@/generated/prisma";
 import { toast } from "@/components/ui/toast";
 import { useViewOnly } from "@/components/access/ViewOnly";
+import { HealthDot } from "@/components/projects/Health";
+import { showProjectPrompt } from "@/components/projects/ProjectPrompt";
+import { dueFromProject, projectHref } from "@/lib/projects";
+
+/** The project a task is in, as the task screens show it */
+export interface TaskProject {
+  id: string;
+  name: string;
+  /** ISO — the task is due then when it has no due date of its own */
+  dueDate: string;
+  health: ProjectHealth;
+}
+
+/** A project a task can be put in (the Project pickers) */
+export interface ProjectOption {
+  id: string;
+  name: string;
+  dueDate: string;
+  /** Defaults for new tasks in it */
+  subTeam: string | null;
+  robotId: string | null;
+}
 
 export interface TaskModalData {
   id: string;
@@ -46,6 +70,7 @@ export interface TaskModalData {
   prerequisites: { id: string; name: string; status: string }[];
   dependents: { id: string; name: string; status: string; autoSchedule?: boolean }[];
   robot: { id: string; displayName: string } | null;
+  project?: TaskProject | null;
   kickoffDate?: string;
   endDate?: string;
 }
@@ -63,25 +88,30 @@ interface Props {
   allTasks?: { id: string; name: string; status: string; dueDate?: string | null }[];
   allMembers?: { id: string; name: string }[];
   allRobots?: { id: string; displayName: string }[];
+  /** Open projects, for the Project picker */
+  projects?: ProjectOption[];
   kickoffDate?: string;
   endDate?: string;
   onClose: () => void;
   onUpdated?: () => void;
 }
 
-export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = [], kickoffDate, endDate, onClose, onUpdated }: Props) {
+export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = [], projects = [], kickoffDate, endDate, onClose, onUpdated }: Props) {
   const viewOnly = useViewOnly();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [localStatus, setLocalStatus] = useState(task?.status ?? "NOT_STARTED");
+  const todayKey = useTodayKey();
 
   if (!task) return null;
 
   const statusCfg   = STATUS_CONFIG[task.status as TaskStatus];
   const priorityCfg = PRIORITY_CONFIG[task.priority as TaskPriority];
   const stColor     = SUBTEAM_COLORS[task.subTeam ?? ""] ?? "#64748B";
-  const overdue     = isOverdue({ dueDate: task.dueDate ? new Date(task.dueDate) : null, status: task.status as TaskStatus });
+  const overdue     = isOverdue({ dueDate: task.dueDate, status: task.status, project: task.project }, todayKey);
+  // No due date of its own: due with its project
+  const projectDue  = dueFromProject(task) ? task.project : null;
 
   function handleStatusChange(newStatus: string) {
     if (!task) return;
@@ -89,6 +119,7 @@ export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = []
     startTransition(async () => {
       const res = await updateTaskStatusAction(task.id, newStatus as TaskStatus);
       if (res.success) toast.success("Status updated"); else toast.error("Couldn't update the status.");
+      showProjectPrompt(res.projectPrompt);
       onUpdated?.();
       router.refresh();
     });
@@ -125,6 +156,21 @@ export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = []
                 <ShareButton path={`/tasks/${task.id}`} title={`Task: ${task.name}`} className="ml-auto" />
               </div>
 
+              {/* Its project */}
+              {task.project && (
+                <Link
+                  href={projectHref(task.project.id)}
+                  className="flex items-center gap-2 rounded-lg border border-(--color-border) px-3 py-2 text-sm transition-colors hover:bg-(--color-surface-overlay)"
+                >
+                  <HealthDot health={task.project.health} />
+                  <span className="min-w-0 truncate">
+                    <span className="text-(--color-text-secondary)">Project </span>
+                    <span className="font-medium text-(--color-text-primary)">{task.project.name}</span>
+                  </span>
+                  <span className="ml-auto shrink-0 text-small text-(--color-text-secondary)">Due {shortDate(task.project.dueDate)}</span>
+                </Link>
+              )}
+
               {/* Status quick-change */}
               <div className="flex items-center gap-3 p-3 rounded-lg bg-(--color-surface-overlay)">
                 <span className="text-small text-(--color-text-secondary)">Status</span>
@@ -142,13 +188,15 @@ export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = []
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { label: "Start",      value: shortDate(task.startDate ? new Date(task.startDate) : null) },
-                  { label: "Due",        value: shortDate(task.dueDate   ? new Date(task.dueDate)   : null) },
+                  projectDue
+                    ? { label: "Due", value: `By ${shortDate(projectDue.dueDate)}`, muted: true, title: `No date of its own: due with ${projectDue.name}` }
+                    : { label: "Due", value: shortDate(task.dueDate ? new Date(task.dueDate) : null) },
                   { label: "Est. hours", value: task.estimatedHours != null ? `${task.estimatedHours}h` : "—" },
                   { label: "Actual",     value: task.actualHours    != null ? `${task.actualHours}h`    : "—" },
-                ].map((m) => (
-                  <div key={m.label} className="rounded-md bg-(--color-surface-overlay) px-3 py-2">
+                ].map((m: { label: string; value: string; muted?: boolean; title?: string }) => (
+                  <div key={m.label} className="rounded-md bg-(--color-surface-overlay) px-3 py-2" title={m.title}>
                     <p className="text-label text-(--color-text-secondary)">{m.label}</p>
-                    <p className="text-sm font-medium text-(--color-text-primary) mt-0.5">{m.value}</p>
+                    <p className={`text-sm font-medium mt-0.5 ${m.muted ? "text-(--color-text-secondary)" : "text-(--color-text-primary)"}`}>{m.value}</p>
                   </div>
                 ))}
               </div>
@@ -260,6 +308,7 @@ export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = []
               allTasks={allTasks}
               allMembers={allMembers}
               allRobots={allRobots}
+              projects={projects}
               kickoffDate={kickoffDate}
               endDate={endDate}
               onCancel={() => setEditing(false)}
@@ -274,11 +323,12 @@ export function TaskModal({ task, allTasks = [], allMembers = [], allRobots = []
 
 // ─── Inline edit form inside the modal ────────────────────────────────────────
 
-function EditTaskForm({ task, allTasks, allMembers, allRobots, kickoffDate, endDate, onCancel, onSaved }: {
+function EditTaskForm({ task, allTasks, allMembers, allRobots, projects, kickoffDate, endDate, onCancel, onSaved }: {
   task: TaskModalData;
   allTasks: { id: string; name: string; status: string; dueDate?: string | null }[];
   allMembers: { id: string; name: string }[];
   allRobots: { id: string; displayName: string }[];
+  projects: ProjectOption[];
   kickoffDate?: string;
   endDate?: string;
   onCancel: () => void;
@@ -301,6 +351,7 @@ function EditTaskForm({ task, allTasks, allMembers, allRobots, kickoffDate, endD
       const result = await boundAction(null, fd);
       if (result.success) {
         toast.success(result.moved ? `Task saved — moved ${result.moved} task${result.moved === 1 ? "" : "s"} after it` : "Task saved");
+        showProjectPrompt(result.projectPrompt);
         onSaved();
       }
       else setError(result.error ?? "Save failed.");
@@ -318,6 +369,12 @@ function EditTaskForm({ task, allTasks, allMembers, allRobots, kickoffDate, endD
     ? Math.round((new Date(due).getTime() - new Date(toDateVal(task.dueDate)).getTime()) / 86_400_000)
     : 0;
   const robotOptions = allRobots.map((r) => ({ value: r.id, label: r.displayName }));
+
+  // Its project: the open ones, plus its own (it may be marked done)
+  const [projectId, setProjectId] = useState(task.project?.id ?? "");
+  const projectChoices: { id: string; name: string; dueDate: string }[] =
+    task.project && !projects.some((p) => p.id === task.project!.id) ? [...projects, task.project] : projects;
+  const project = projectChoices.find((p) => p.id === projectId) ?? null;
 
   // Assignee search helpers
   const assigneeMap = Object.fromEntries(allMembers.map((m) => [m.id, m]));
@@ -351,7 +408,15 @@ function EditTaskForm({ task, allTasks, allMembers, allRobots, kickoffDate, endD
           <Select label="Robot" name="robotId" placeholder="Any / team-wide" options={robotOptions} defaultValue={task.robot?.id ?? ""} />
         )}
       </div>
-      <TaskScheduleFields kickoffDate={kickoffDate} endDate={endDate} due={due} onDueChange={setDue}
+      {/* Always sent ("" = none), so saving applies it */}
+      {projectChoices.length > 0 ? (
+        <Select label="Project" name="projectId" placeholder="None"
+          options={projectChoices.map((p) => ({ value: p.id, label: `${p.name} (due ${shortDate(p.dueDate)})` }))}
+          value={projectId} onChange={(e) => setProjectId(e.target.value)} />
+      ) : (
+        <input type="hidden" name="projectId" value="" />
+      )}
+      <TaskScheduleFields kickoffDate={kickoffDate} endDate={endDate} due={due} onDueChange={setDue} project={project}
         initial={{ autoSchedule: task.autoSchedule, startDate: task.startDate, dueDate: task.dueDate, durationDays: task.durationDays, lagDays: task.lagDays }}
         prereqDues={selectedPrereqs.map((id) => allTasks.find((t) => t.id === id)?.dueDate ?? null)} />
       {/* Due date moved: move the tasks that come after it too */}

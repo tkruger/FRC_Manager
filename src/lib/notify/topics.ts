@@ -158,6 +158,13 @@ export const TOPICS = [
     audience: "Its assignees, Build Leads and Head Mentors",
     defaultInApp: true, defaultPush: false,
   },
+  {
+    id: "projects.status", group: "Tasks",
+    label: "Projects I own",
+    description: "For projects you own: someone finishes one of its tasks (a nudge to update whether it's on track, at most once a day per project), its last task is done, it's due in 7 and 2 days, or its due date passes with work still open.",
+    audience: "Project owners",
+    defaultInApp: true, defaultPush: true,
+  },
 
   // Competitions
   {

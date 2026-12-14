@@ -8,18 +8,24 @@ import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
-import { SUBTEAM_OPTIONS, STATUS_OPTIONS, PRIORITY_OPTIONS } from "@/lib/schedule-helpers";
+import { SUBTEAM_OPTIONS, STATUS_OPTIONS, PRIORITY_OPTIONS, shortDate } from "@/lib/schedule-helpers";
+import { projectHref } from "@/lib/projects";
 import { TaskScheduleFields } from "../TaskScheduleFields";
+import type { ProjectOption } from "../TaskModal";
 
 interface Props {
   robots: { id: string; displayName: string }[];
   members: { id: string; name: string }[];
   existingTasks: { id: string; name: string; status: string; dueDate: string | null }[];
+  /** Projects it can be put in */
+  projects: ProjectOption[];
+  /** Opened from this project's page (?project=): picked already, and back there after */
+  fromProjectId?: string | null;
   kickoffDate: string;
   endDate: string;
 }
 
-export function NewTaskForm({ robots, members, existingTasks, kickoffDate, endDate }: Props) {
+export function NewTaskForm({ robots, members, existingTasks, projects, fromProjectId, kickoffDate, endDate }: Props) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createTaskAction, null);
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
@@ -27,9 +33,31 @@ export function NewTaskForm({ robots, members, existingTasks, kickoffDate, endDa
   const [assigneeSearch,    setAssigneeSearch]     = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
+  // Its project: picking one fills in the sub-team and robot when they're empty
+  const [projectId, setProjectId] = useState(fromProjectId ?? "");
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  const initialProject = projects.find((p) => p.id === fromProjectId) ?? null;
+  const subTeamRef = useRef<HTMLSelectElement>(null);
+  const robotRef = useRef<HTMLSelectElement>(null);
+  // What was filled in from a project (so picking another one can replace it)
+  const filled = useRef({ subTeam: initialProject?.subTeam ?? "", robotId: initialProject?.robotId ?? "" });
+
+  function pickProject(id: string) {
+    setProjectId(id);
+    const p = projects.find((x) => x.id === id);
+    const fill = (el: HTMLSelectElement | null, key: "subTeam" | "robotId", value: string) => {
+      if (!el || (el.value && el.value !== filled.current[key])) return; // chosen by hand: keep it
+      if (value && !Array.from(el.options).some((o) => o.value === value)) return;
+      el.value = value;
+      filled.current[key] = value;
+    };
+    fill(subTeamRef.current, "subTeam", p?.subTeam ?? "");
+    fill(robotRef.current, "robotId", p?.robotId ?? "");
+  }
+
   useEffect(() => {
-    if (state?.success) router.push("/tasks");
-  }, [state, router]);
+    if (state?.success) router.push(fromProjectId ? projectHref(fromProjectId) : "/tasks");
+  }, [state, router, fromProjectId]);
 
   const robotOptions  = robots.map((r) => ({ value: r.id, label: r.displayName }));
   const memberMap     = Object.fromEntries(members.map((m) => [m.id, m]));
@@ -59,12 +87,20 @@ export function NewTaskForm({ robots, members, existingTasks, kickoffDate, endDa
       <div className="card space-y-4">
         <h2 className="text-h3 text-(--color-text-primary)">Task details</h2>
         <Field label="Task name" name="name" required placeholder="e.g. Drivetrain Assembly" />
+        {projects.length > 0 && (
+          <Select label="Project" name="projectId" placeholder="None"
+            options={projects.map((p) => ({ value: p.id, label: `${p.name} (due ${shortDate(p.dueDate)})` }))}
+            value={projectId} onChange={(e) => pickProject(e.target.value)}
+            hint={project && (project.subTeam || project.robotId) ? "Its sub-team and robot fill in below, unless you've picked others." : undefined} />
+        )}
         <MarkdownEditor name="details" label="Details" hint="Steps, acceptance criteria, links and checklists. Only shown when the task is opened." />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Select label="Sub-team"  name="subTeam"  placeholder="Select sub-team" options={SUBTEAM_OPTIONS} />
+          <Select ref={subTeamRef} label="Sub-team"  name="subTeam"  placeholder="Select sub-team" options={SUBTEAM_OPTIONS}
+            defaultValue={initialProject?.subTeam ?? ""} />
           <Select label="Priority"  name="priority" options={PRIORITY_OPTIONS} defaultValue="MEDIUM" />
           {robots.length > 0 && (
-            <Select label="Robot" name="robotId" placeholder="Any / team-wide" options={robotOptions} />
+            <Select ref={robotRef} label="Robot" name="robotId" placeholder="Any / team-wide" options={robotOptions}
+              defaultValue={initialProject?.robotId && robots.some((r) => r.id === initialProject.robotId) ? initialProject.robotId : ""} />
           )}
         </div>
       </div>
@@ -72,7 +108,7 @@ export function NewTaskForm({ robots, members, existingTasks, kickoffDate, endDa
       {/* Dates */}
       <div className="card space-y-4">
         <h2 className="text-h3 text-(--color-text-primary)">Schedule</h2>
-        <TaskScheduleFields kickoffDate={kickoffDate} endDate={endDate}
+        <TaskScheduleFields kickoffDate={kickoffDate} endDate={endDate} project={project}
           prereqDues={selectedPrereqs.map((id) => existingTasks.find((t) => t.id === id)?.dueDate ?? null)} />
         <p className="text-small text-(--color-text-secondary)">Season: starts {kickoffDate} · ends {endDate}</p>
         <Field label="Estimated hours" name="estimatedHours" type="number" min="0" step="0.5" placeholder="e.g. 8" />

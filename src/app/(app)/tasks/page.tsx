@@ -4,10 +4,12 @@ import { competitionCountdown } from "@/lib/competition";
 import { redirect } from "next/navigation";
 import { isViewOnly } from "@/lib/access/read-only";
 import Link from "next/link";
-import { daysBetween, isOverdue, SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
+import { daysBetween, SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
 import { robotFilter } from "@/lib/robot-filter";
 import { RobotFilterSelect } from "@/components/RobotFilterSelect";
 import { TasksTabBar } from "./TasksTabBar";
+import { TodayProvider } from "@/components/TodayProvider";
+import { teamDay } from "@/lib/projects-server";
 import { KanbanView } from "./KanbanView";
 import { ListView } from "./ListView";
 import { SeasonProgressBar } from "./SeasonProgressBar";
@@ -30,7 +32,10 @@ export default async function SchedulePage({
 
   const activeSeason = await prisma.season.findFirst({
     where:   { teamId: session.user.teamId, isActive: true },
-    include: { competitionEvents: { select: { name: true, stage: true, stageNumber: true, startDate: true, endDate: true } } },
+    include: {
+      competitionEvents: { select: { name: true, stage: true, stageNumber: true, startDate: true, endDate: true } },
+      team:              { select: { timezone: true } },
+    },
   });
 
   if (!activeSeason) {
@@ -69,6 +74,8 @@ export default async function SchedulePage({
     prerequisites: { select: { id: true, name: true, status: true } },
     dependents:    { select: { id: true, name: true, status: true, autoSchedule: true } },
     robot:         { select: { id: true, displayName: true } },
+    // A task with no due date of its own is due with its project
+    project:       { select: { id: true, name: true, dueDate: true, health: true } },
   } as const;
   const tasks = await prisma.task.findMany({
     where: {
@@ -80,7 +87,7 @@ export default async function SchedulePage({
     orderBy: [{ priority: "asc" }, { dueDate: "asc" }],
   });
 
-  const [allMembers, allRobots] = await Promise.all([
+  const [allMembers, allRobots, openProjects] = await Promise.all([
     prisma.user.findMany({
       where: { teamId: session.user.teamId, status: "ACTIVE" },
       select: { id: true, name: true },
@@ -90,7 +97,18 @@ export default async function SchedulePage({
       where: { season: { teamId: session.user.teamId, isActive: true }, archived: false },
       select: { id: true, displayName: true },
     }),
+    // The season's open projects: for the Project picker, the filter and the status counts
+    prisma.project.findMany({
+      where:   { seasonId: activeSeason.id, completedAt: null },
+      select:  { id: true, name: true, dueDate: true, subTeam: true, robotId: true, health: true },
+      orderBy: [{ dueDate: "asc" }, { name: "asc" }],
+    }),
   ]);
+  const projectOptions = openProjects.map((p) => ({
+    id: p.id, name: p.name, dueDate: p.dueDate.toISOString(), subTeam: p.subTeam, robotId: p.robotId,
+  }));
+  const projectStats = { ON_TRACK: 0, AT_RISK: 0, OFF_TRACK: 0 };
+  for (const p of openProjects) projectStats[p.health]++;
 
   // Serialize for client components
   const serialize = (t: (typeof tasks)[number]) => ({
@@ -116,6 +134,7 @@ export default async function SchedulePage({
     prerequisites:        t.prerequisites,
     dependents:           t.dependents,
     robot:                t.robot,
+    project:              t.project ? { ...t.project, dueDate: t.project.dueDate.toISOString() } : null,
   });
   const serializedTasks = tasks.map(serialize);
 
@@ -129,9 +148,10 @@ export default async function SchedulePage({
   // working out dates from them
   const allTasksLite = (await prisma.task.findMany({
     where:   { seasonId: activeSeason.id },
-    select:  { id: true, name: true, status: true, dueDate: true },
+    select:  { id: true, name: true, status: true, dueDate: true, project: { select: { dueDate: true } } },
     orderBy: { name: "asc" },
-  })).map((t) => ({ id: t.id, name: t.name, status: t.status, dueDate: t.dueDate?.toISOString() ?? null }));
+    // When each is due (its project's date when it has none) — what "after its prerequisites" counts from
+  })).map((t) => ({ id: t.id, name: t.name, status: t.status, dueDate: (t.dueDate ?? t.project?.dueDate)?.toISOString() ?? null }));
 
   // Progress stats — always the whole season (ignores My tasks / robot filters) so the
   // header card is identical on the Kanban, List and Gantt views
@@ -185,18 +205,21 @@ export default async function SchedulePage({
         totalTasks={totalTasks}
         completeTasks={completeTasks}
         subteamStats={subteamStats}
+        projectStats={projectStats}
       />
 
       {/* Tab bar */}
       <TasksTabBar />
 
-      {/* View content */}
+      {/* View content — "overdue" goes by the team's calendar day */}
+      <TodayProvider todayKey={teamDay(activeSeason.team.timezone).key}>
       {view === "list" ? (
         <ListView
           tasks={serializedTasks}
           allTasks={allTasksLite}
           allMembers={allMembers}
           allRobots={allRobots}
+          projects={projectOptions}
           kickoffDate={kickoffStr}
           endDate={endStr}
           openTask={openTask}
@@ -207,12 +230,14 @@ export default async function SchedulePage({
           allTasks={allTasksLite}
           allMembers={allMembers}
           allRobots={allRobots}
+          projects={projectOptions}
           kickoffDate={kickoffStr}
           endDate={endStr}
           canEdit={canEdit}
           openTask={openTask}
         />
       )}
+      </TodayProvider>
     </div>
   );
 }

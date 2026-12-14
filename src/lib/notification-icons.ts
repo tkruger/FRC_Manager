@@ -8,6 +8,8 @@ export const NOTIFICATION_ICONS: Record<string, string> = {
   TASK_DUE_SOON:           "📅",
   TASK_OVERDUE:            "⚠️",
   TASK_BLOCKED:            "🚧",
+  PROJECT_STATUS:          "📁",
+  PROJECT_DUE_SOON:        "📁",
   CRITICAL_ISSUE:          "🔴",
   WEIGHT_WARNING:          "⚖️",
   BOM_CAP_WARNING:         "📋",

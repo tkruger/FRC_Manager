@@ -307,7 +307,8 @@ export async function saveSeasonAsTemplateAction(
     where: { seasonId: activeSeason.id },
     select: { name: true, subTeam: true, startDate: true, dueDate: true, priority: true,
               isMilestone: true, estimatedHours: true, designReviewRequired: true, details: true,
-              prerequisites: { select: { name: true } } },
+              prerequisites: { select: { name: true } },
+              project: { select: { startDate: true, dueDate: true } } },
   });
 
   if (tasks.length === 0) return { success: false, error: "No tasks in the current season to save." };
@@ -330,8 +331,13 @@ export async function saveSeasonAsTemplateAction(
       createdById: session.user.id,
       tasks: {
         create: tasks.map((t) => {
-          const startMs = t.startDate ? t.startDate.getTime() : kickoff;
-          const dueMs   = t.dueDate   ? t.dueDate.getTime()   : startMs + DAY;
+          // A task with no dates of its own in a project: it runs over the project (its start, or
+          // the week before it's due, up to its due date)
+          const projDue   = t.project?.dueDate.getTime() ?? null;
+          const projStart = t.project ? (t.project.startDate?.getTime() ?? projDue! - 6 * DAY) : null;
+          const dueMs0    = t.dueDate?.getTime() ?? projDue;
+          const startMs   = t.startDate?.getTime() ?? (projStart !== null && dueMs0 !== null ? Math.min(projStart, dueMs0) : kickoff);
+          const dueMs     = dueMs0 !== null ? Math.max(dueMs0, startMs) : startMs + DAY;
           const nearest = anchors
             .map((a) => ({ anchor: a.anchor, offset: Math.round((startMs - a.ms) / DAY) }))
             .sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset))[0];
@@ -581,7 +587,9 @@ export async function clearAllTasksAction(): Promise<{ success: boolean; error?:
   if (!activeSeason) return { success: false, error: "No active season." };
 
   await prisma.task.deleteMany({ where: { seasonId: activeSeason.id } });
-  revalidatePath("/tasks");
+  // Its projects go too (nothing left in them)
+  await prisma.project.deleteMany({ where: { seasonId: activeSeason.id } });
+  revalidatePath("/tasks", "layout");
   return { success: true };
 }
 

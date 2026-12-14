@@ -221,6 +221,8 @@ export async function deleteMemberAction(userId: string): Promise<{ success: boo
       // Personal, per-device and per-person things go either way
       await tx.notification.deleteMany({ where: { userId } });
       await tx.user.update({ where: { id: userId }, data: { assignedTasks: { set: [] } } });
+      // Their projects need a new owner (a lead picks one)
+      await tx.project.updateMany({ where: { ownerId: userId }, data: { ownerId: null } });
 
       if (!hasHistory) {
         await tx.user.delete({ where: { id: userId } }); // roles, sign-ins, devices, drafts follow (cascade)

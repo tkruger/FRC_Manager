@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SUBTEAM_COLORS, SUBTEAM_OPTIONS, STATUS_CONFIG, PRIORITY_CONFIG } from "@/lib/schedule-helpers";
-import { formatDate } from "@/lib/utils";
 import { Markdown } from "@/components/markdown/Markdown";
+import { projectHref } from "@/lib/projects";
 
 // The season's tasks on a timeline. Looks like the template presentation's Gantt: rows in
 // the order things happen with sub-team color dots, shaded weekends, day ticks (taller at
@@ -24,6 +24,12 @@ export interface GanttTask {
   subTeam: string | null;
   startDate: string;
   dueDate: string;
+  /** The project it's in */
+  project: { id: string; name: string } | null;
+  /** It has no due date of its own: dueDate is the project's */
+  dueFromProject: boolean;
+  /** It has no dates at all: startDate is drawn from the project too */
+  startFromProject: boolean;
   isMilestone: boolean;
   details: string | null;
   blockersNotes: string | null;
@@ -73,6 +79,7 @@ export function GanttClient({ tasks, kickoffDate, endDate, seasonName, markers }
   const fmt = (day: number, opts: Intl.DateTimeFormatOptions) => new Date(k + day * DAY).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
   const short = (day: number) => fmt(day, { month: "short", day: "numeric" });
   const long = (day: number) => fmt(day, { weekday: "short", month: "short", day: "numeric" });
+  const fullDate = (iso: string) => fmt(dayOf(iso), { month: "short", day: "numeric", year: "numeric" });
   const weekday = (day: number) => new Date(k + day * DAY).getUTCDay();
 
   const totalDays = dayOf(endDate) + 1;
@@ -220,8 +227,12 @@ export function GanttClient({ tasks, kickoffDate, endDate, seasonName, markers }
               const visible = d >= viewStart && (task.isMilestone ? d <= viewEnd : s <= viewEnd + 1);
               // Tasks fill their due day too (lengths count both ends); milestones sit on it
               const x1 = clamp(x(s), 0, chartW), x2 = clamp(x(task.isMilestone ? d : d + 1), 0, chartW);
-              const tag = task.isMilestone ? short(d) : `${d - s + 1}d · due ${short(d)}`;
-              const tagRight = x2 + 150 < chartW;
+              // Dates taken from its project: a faint dashed bar, and the tag says so
+              const fromProject = task.dueFromProject && task.project;
+              const tag = fromProject
+                ? `${task.isMilestone || task.startFromProject ? "" : `${d - s + 1}d · `}due ${short(d)} with ${fromProject.name}`
+                : task.isMilestone ? short(d) : `${d - s + 1}d · due ${short(d)}`;
+              const tagRight = x2 + (fromProject ? 240 : 150) < chartW;
               const gap = task.isMilestone ? 14 : 8;
               return (
                 <div key={task.id} className="absolute left-0 right-0 cursor-pointer"
@@ -245,9 +256,15 @@ export function GanttClient({ tasks, kickoffDate, endDate, seasonName, markers }
                     {colW >= 4 && <div className="absolute left-0 right-0 bottom-0 h-1 pointer-events-none" style={{ backgroundImage: dayTicksBg }} />}
                     <div className="absolute left-0 right-0 bottom-0 h-2 pointer-events-none" style={{ backgroundImage: weekTicksBg, backgroundPositionX: x(firstWeek) }} />
                     {visible && (task.isMilestone ? (
-                      <div className="absolute rotate-45" style={{ left: x2 - 7, top: ROW_H / 2 - 7, width: 14, height: 14, background: isDone ? "var(--color-success)" : MILESTONE }} />
+                      <div className="absolute rotate-45" style={{ left: x2 - 7, top: ROW_H / 2 - 7, width: 14, height: 14,
+                        ...(fromProject
+                          ? { border: `2px solid ${isDone ? "var(--color-success)" : MILESTONE}` }
+                          : { background: isDone ? "var(--color-success)" : MILESTONE }) }} />
                     ) : (
-                      <div className="absolute rounded-full" style={{ left: x1, width: Math.max(colW * 0.5, x2 - x1), top: ROW_H * 0.24, height: ROW_H * 0.52, background: color }} />
+                      <div className="absolute rounded-full" style={{ left: x1, width: Math.max(colW * 0.5, x2 - x1), top: ROW_H * 0.24, height: ROW_H * 0.52,
+                        ...(fromProject
+                          ? { background: `color-mix(in srgb, ${color} 22%, transparent)`, border: `1.5px dashed ${color}` }
+                          : { background: color }) }} />
                     ))}
                     {visible && (
                       <div className="absolute top-0 bottom-0 flex items-center text-label text-(--color-text-secondary) whitespace-nowrap pointer-events-none"
@@ -274,6 +291,12 @@ export function GanttClient({ tasks, kickoffDate, endDate, seasonName, markers }
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5"><span className="inline-block w-6 h-2.5 rounded-full bg-(--color-secondary)" />Task: start → due</span>
+          {tasks.some((t) => t.dueFromProject) && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block w-6 h-2.5 rounded-full" style={{ background: "color-mix(in srgb, var(--color-secondary) 22%, transparent)", border: "1.5px dashed var(--color-secondary)" }} />
+              No due date of its own: due with its project
+            </span>
+          )}
           <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rotate-45" style={{ background: MILESTONE }} />Milestone</span>
           <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm bg-(--color-success)" />Complete</span>
           <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm bg-(--color-danger)" />Blocked</span>
@@ -304,12 +327,20 @@ export function GanttClient({ tasks, kickoffDate, endDate, seasonName, markers }
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-md bg-(--color-surface-overlay) px-3 py-2">
                   <p className="text-label text-(--color-text-secondary)">Start</p>
-                  <p className="text-sm font-medium text-(--color-text-primary)">{formatDate(modalTask.startDate)}</p>
+                  <p className="text-sm font-medium text-(--color-text-primary)">{modalTask.startFromProject ? "Not set" : fullDate(modalTask.startDate)}</p>
                 </div>
                 <div className="rounded-md bg-(--color-surface-overlay) px-3 py-2">
                   <p className="text-label text-(--color-text-secondary)">Due</p>
-                  <p className="text-sm font-medium text-(--color-text-primary)">{formatDate(modalTask.dueDate)}</p>
+                  <p className="text-sm font-medium text-(--color-text-primary)">{fullDate(modalTask.dueDate)}</p>
+                  {modalTask.dueFromProject && <p className="text-label text-(--color-text-secondary)">The project&apos;s due date</p>}
                 </div>
+                {modalTask.project && (
+                  <Link href={projectHref(modalTask.project.id)} onClick={() => setModalTask(null)}
+                    className="col-span-2 rounded-md bg-(--color-surface-overlay) px-3 py-2 no-underline hover:bg-(--color-surface-overlay)/70">
+                    <p className="text-label text-(--color-text-secondary)">Project</p>
+                    <p className="text-sm font-medium text-(--color-secondary) truncate">📁 {modalTask.project.name} →</p>
+                  </Link>
+                )}
                 {(modalTask.estimatedHours != null || modalTask.actualHours != null) && (
                   <div className="rounded-md bg-(--color-surface-overlay) px-3 py-2">
                     <p className="text-label text-(--color-text-secondary)">Hours</p>
@@ -380,9 +411,10 @@ function HoverCard({ task: t, x, y, long, dayOf }: {
       style={{ left, width: W, background: "#0f172a", ...(flipUp ? { bottom: vh - y + 12 } : { top: y + 12 }) }}>
       <p className="text-base font-bold leading-snug mb-1.5">{t.isMilestone ? "◆ " : ""}{t.name}</p>
       {line("Sub-team", <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: teamColor(t.subTeam) }} />{teamLabel(t.subTeam)}</span>)}
-      {t.isMilestone
-        ? line("Due", long(d))
-        : <>{line("Starts", long(s))}{line("Due", `${long(d)} · ${d - s} day${d - s === 1 ? "" : "s"}`)}</>}
+      {t.project && line("Project", t.project.name)}
+      {t.isMilestone || t.startFromProject
+        ? line("Due", `${long(d)}${t.dueFromProject ? " · the project's due date" : ""}`)
+        : <>{line("Starts", long(s))}{line("Due", `${long(d)} · ${d - s} day${d - s === 1 ? "" : "s"}${t.dueFromProject ? " · the project's due date" : ""}`)}</>}
       {line("Status", status)}
       {t.assignees.length > 0 && line("People", t.assignees.map((a) => a.name).join(", "))}
       {(t.estimatedHours != null || t.actualHours != null) && line("Hours", `${t.actualHours ?? 0} of ${t.estimatedHours ?? "—"} est.`)}

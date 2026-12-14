@@ -8,9 +8,10 @@ export const SHOWS = {
   all:      "Everything",
   tools:    "Tool check-outs and check-ins",
   safety:   "Safety reports",
-  changes:  "Changes to orders, tasks, meetings, members, expenses and the budget, and broadcasts",
+  changes:  "Changes to orders, tasks, projects, meetings, members, expenses and the budget, and broadcasts",
   order:    "Changes to orders",
   task:     "Changes to tasks",
+  project:  "Changes to projects",
   meeting:  "Changes to meetings",
   member:   "Changes to members",
   expense:  "Changes to expense claims",
@@ -20,7 +21,7 @@ export const SHOWS = {
 export type Show = keyof typeof SHOWS;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const CHANGE_TYPES = ["order", "task", "meeting", "member", "expense", "broadcast", "budget"] as const;
+const CHANGE_TYPES = ["order", "task", "project", "meeting", "member", "expense", "broadcast", "budget"] as const;
 
 export function addDays(key: string, n: number) {
   return new Date(Date.parse(key) + n * 86_400_000).toISOString().slice(0, 10);

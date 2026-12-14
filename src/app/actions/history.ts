@@ -8,11 +8,11 @@ import { canReviewClaims } from "@/lib/expense-claims";
 import { plainArgs } from "@/lib/action-args";
 
 const Input = z.object({
-  entityType: z.enum(["order", "task", "meeting", "member", "expense", "broadcast", "budget"]),
+  entityType: z.enum(["order", "task", "project", "meeting", "member", "expense", "broadcast", "budget"]),
   entityId:   z.string().min(1).max(100),
 });
 
-/** An order's, task's or meeting's change history, newest first (the caller's team only) */
+/** An item's change history, newest first (the caller's team only). Tasks, projects and meetings: anyone on the team */
 export async function getChangeHistoryAction(entityType: string, entityId: string): Promise<{ success: true; entries: HistoryEntry[] } | { success: false; error: string }> {
   plainArgs(entityType, entityId);
   const session = await auth();

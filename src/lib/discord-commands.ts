@@ -11,6 +11,9 @@ import {
 } from "@/lib/discord";
 import { differenceInCalendarDays } from "date-fns";
 import { after } from "next/server";
+import { afterTaskStatusChange, dueBefore, dueBetween, PROJECT_DUE_SELECT } from "@/lib/projects-server";
+import { dueFromProject, effectiveDue, HEALTH_CONFIG, HEALTH_OPTIONS } from "@/lib/projects";
+import { calendarDayKey, daysUntil, FALLBACK_TIMEZONE, isValidTimezone, localParts } from "@/lib/notify/time";
 import type { DiscordConfig, DiscordLink } from "@/generated/prisma";
 import { performCurrentStepAction, describeRequestState, type Actor } from "@/lib/workflow/engine";
 import { createOrder } from "@/lib/orders/create";
@@ -76,6 +79,15 @@ async function getActiveSeason(teamId: string) {
     include: { competitionEvents: { select: { name: true, stage: true, stageNumber: true, startDate: true, endDate: true } } },
   });
 }
+
+/** Today in the team's time zone, at UTC midnight like the due dates it's compared with */
+async function teamToday(teamId: string): Promise<Date> {
+  const team = await prisma.team.findUnique({ where: { id: teamId }, select: { timezone: true } });
+  const tz = isValidTimezone(team?.timezone) ? team!.timezone! : FALLBACK_TIMEZONE;
+  return new Date(`${localParts(new Date(), tz).dateKey}T00:00:00Z`);
+}
+
+const shortDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 // ─── /link ─────────────────────────────────────────────────────────────────
 
@@ -184,7 +196,7 @@ export async function handleTeamStatus(ctx: InteractionContext): Promise<Respons
   const totalDays   = differenceInCalendarDays(season.endDate, season.startDate);
   const nextComp    = competitionCountdown(season.competitionEvents, now);
 
-  const [taskStats, robotData, inventoryAlerts, openCheckouts, nextMilestone] = await Promise.all([
+  const [taskStats, robotData, inventoryAlerts, openCheckouts, nextMilestone, projects, today] = await Promise.all([
     prisma.task.groupBy({
       by: ["status"],
       where: { seasonId: season.id },
@@ -201,17 +213,27 @@ export async function handleTeamStatus(ctx: InteractionContext): Promise<Respons
       where: { seasonId: season.id, archived: false, currentStock: { lte: prisma.baseInventoryItem.fields.minStockThreshold } },
     }).catch(() => 0),
     prisma.toolCheckout.count({ where: { returnedAt: null, tool: { teamId: ctx.teamId } } }),
-    prisma.task.findFirst({
-      where: { seasonId: season.id, isMilestone: true, status: { not: "COMPLETE" }, dueDate: { gte: now } },
-      orderBy: { dueDate: "asc" },
-      select: { name: true, dueDate: true },
-    }),
+    // Due from now on — its own date, or its project's
+    prisma.task.findMany({
+      where: { seasonId: season.id, isMilestone: true, status: { not: "COMPLETE" }, AND: [dueBetween(now, new Date("9999-12-31T00:00:00Z"))] },
+      select: { name: true, dueDate: true, project: PROJECT_DUE_SELECT },
+    }).then((ms) => ms.map((m) => ({ name: m.name, dueDate: effectiveDue(m)! })).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0] ?? null),
+    prisma.project.findMany({ where: { seasonId: season.id, completedAt: null }, select: { health: true, dueDate: true } }),
+    teamToday(ctx.teamId),
   ]);
 
   const total    = taskStats.reduce((s, g) => s + g._count.id, 0);
   const complete = taskStats.find((g) => g.status === "COMPLETE")?._count.id ?? 0;
-  const overdue  = await prisma.task.count({ where: { seasonId: season.id, status: { not: "COMPLETE" }, dueDate: { lt: now } } });
+  // Its own due date, or its project's when it has none
+  const overdue  = await prisma.task.count({ where: { seasonId: season.id, status: { not: "COMPLETE" }, AND: [dueBefore(today)] } });
   const blocked  = taskStats.find((g) => g.status === "BLOCKED")?._count.id ?? 0;
+
+  // Open projects by status: "2 on track · 1 at risk · 1 past due"
+  const pastDue = projects.filter((p) => p.dueDate < today).length;
+  const projectLine = projects.length > 0 ? [
+    ...HEALTH_OPTIONS.map((h) => ({ n: projects.filter((p) => p.health === h).length, label: HEALTH_CONFIG[h].label.toLowerCase() })),
+    { n: pastDue, label: "past due" },
+  ].filter((x) => x.n > 0).map((x) => `${x.n} ${x.label}`).join(" · ") : null;
 
   const weight = robotData?.weightSnaps[0]?.weight ?? 0;
   const bomFmv = robotData?.bomItems.reduce((s, b) => s + (b.totalFmv ?? 0), 0) ?? 0;
@@ -225,6 +247,7 @@ export async function handleTeamStatus(ctx: InteractionContext): Promise<Respons
     "",
     `⚖️ **Robot Weight:** ${weightBar}`,
     `📋 **Tasks:** ${pct}% complete · ${overdue} overdue · ${blocked} blocked`,
+    projectLine ? `📁 **Projects:** ${projectLine}` : null,
     bomFmv > 0 ? `💰 **BOM FMV:** ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(bomFmv)}` : null,
     inventoryAlerts > 0 ? `📦 **Inventory:** ${inventoryAlerts} item${inventoryAlerts !== 1 ? "s" : ""} below threshold` : null,
     openCheckouts > 0 ? `🔧 **Tools out:** ${openCheckouts} checked out` : null,
@@ -262,30 +285,33 @@ export async function handleTasksMine(
       ...(statusFilter ? { status: statusFilter as any } : {}),
     },
     orderBy: [{ status: "asc" }, { dueDate: "asc" }],
-    select: { id: true, name: true, status: true, dueDate: true, priority: true },
+    select: { id: true, name: true, status: true, dueDate: true, priority: true, project: PROJECT_DUE_SELECT },
   });
 
   if (tasks.length === 0) {
     return ephemeralReply(statusFilter ? `No tasks with status **${statusFilter}** assigned to you.` : "✅ No tasks currently assigned to you.");
   }
 
-  const now = new Date();
+  // Overdue: due before today (the team's day)
+  const today = await teamToday(ctx.teamId);
   const STATUS_EMOJI: Record<string, string> = {
     NOT_STARTED: "⚪", IN_PROGRESS: "🔵", BLOCKED: "🔴", IN_REVIEW: "🟡", COMPLETE: "✅",
   };
 
-  const grouped: Record<string, string[]> = {};
+  // Each status's tasks soonest due first — with no date of its own, a task is due with its project
+  const grouped: Record<string, { at: number; line: string }[]> = {};
   for (const t of tasks) {
     const s = t.status;
     if (!grouped[s]) grouped[s] = [];
-    const overdue = t.dueDate && t.dueDate < now && s !== "COMPLETE";
-    const dueStr = t.dueDate ? ` (due ${t.dueDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })}${overdue ? " ⚠️" : ""})` : "";
-    grouped[s].push(`• ${t.name}${dueStr}`);
+    const due = effectiveDue(t);
+    const overdue = !!due && due < today && s !== "COMPLETE";
+    const dueStr = due ? ` (due ${shortDay(due)}${dueFromProject(t) ? ` with ${t.project!.name}` : ""}${overdue ? " ⚠️" : ""})` : "";
+    grouped[s].push({ at: due?.getTime() ?? Infinity, line: `• ${t.name}${dueStr}` });
   }
 
   const fields = Object.entries(grouped).map(([status, items]) => ({
     name: `${STATUS_EMOJI[status] ?? "•"} ${status.replace("_", " ")}`,
-    value: items.slice(0, 10).join("\n"),
+    value: items.sort((a, b) => a.at - b.at || 0).slice(0, 10).map((i) => i.line).join("\n"),
   }));
 
   return ephemeralReply(null, [
@@ -302,12 +328,13 @@ export async function handleTasksToday(ctx: InteractionContext): Promise<Respons
   const season = await getActiveSeason(ctx.teamId);
   if (!season) return ephemeralReply("❌ No active season configured.");
 
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end   = new Date(); end.setHours(23, 59, 59, 999);
+  // Today in the team's time zone; a task with no date of its own is due with its project
+  const start = await teamToday(ctx.teamId);
+  const end   = new Date(start.getTime() + 86_400_000);
 
   const tasks = await prisma.task.findMany({
-    where: { seasonId: season.id, dueDate: { gte: start, lte: end }, status: { notIn: ["COMPLETE"] } },
-    include: { assignees: { select: { name: true } } },
+    where: { seasonId: season.id, status: { notIn: ["COMPLETE"] }, AND: [dueBetween(start, end)] },
+    include: { assignees: { select: { name: true } }, project: PROJECT_DUE_SELECT },
     orderBy: { subTeam: "asc" },
   });
 
@@ -315,7 +342,7 @@ export async function handleTasksToday(ctx: InteractionContext): Promise<Respons
 
   const lines = tasks.map((t) => {
     const assignees = t.assignees.map((a) => a.name).join(", ") || "Unassigned";
-    return `• **${t.name}** — ${assignees} [${t.subTeam?.replace("_", " ") ?? "Other"}]`;
+    return `• **${t.name}** — ${assignees} [${t.subTeam?.replace("_", " ") ?? "Other"}]${dueFromProject(t) ? ` · with ${t.project!.name}` : ""}`;
   });
 
   return reply(null, [
@@ -386,7 +413,11 @@ export async function handleTaskUpdate(
     ).catch(() => {});
   }
 
-  return reply(`${emojiMap[subcommand]} **${task.name}** ${labelMap[subcommand]}${reason ? ` — *${reason}*` : ""}.`);
+  // In a project: its progress in the reply, and its owner asked how it's going
+  const roles = withImpliedRoles((await prisma.userRole.findMany({ where: { userId: ctx.link!.userId }, select: { role: true } })).map((r) => r.role as string));
+  const { summary } = await afterTaskStatusChange(task.id, task.status, newStatus, { id: ctx.link!.userId, roles }, "discord");
+
+  return reply(`${emojiMap[subcommand]} **${task.name}** ${labelMap[subcommand]}${reason ? ` — *${reason}*` : ""}.${summary ? `\n📁 ${summary}` : ""}`);
 }
 
 // ─── /milestone next|list ──────────────────────────────────────────────────
@@ -402,10 +433,13 @@ export async function handleMilestone(
   if (!season) return ephemeralReply("❌ No active season configured.");
 
   const now = new Date();
-  const milestones = await prisma.task.findMany({
-    where: { seasonId: season.id, isMilestone: true },
-    orderBy: { dueDate: "asc" },
-  });
+  // Each milestone's due date: its own, or its project's when it has none
+  const milestones = (await prisma.task.findMany({
+    where:  { seasonId: season.id, isMilestone: true },
+    select: { name: true, status: true, dueDate: true, project: PROJECT_DUE_SELECT },
+  }))
+    .map((m) => ({ ...m, dueDate: effectiveDue(m) }))
+    .sort((a, b) => (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity));
 
   if (milestones.length === 0) return ephemeralReply("No milestones configured. Apply a template to add standard FRC milestones.");
 
@@ -785,19 +819,21 @@ export async function handleTasksOverdue(ctx: InteractionContext): Promise<Respo
   const season = await getActiveSeason(ctx.teamId);
   if (!season) return ephemeralReply("❌ No active season configured.");
 
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const tasks = await prisma.task.findMany({
-    where:   { seasonId: season.id, dueDate: { lt: today }, status: { notIn: ["COMPLETE"] } },
-    include: { assignees: { select: { name: true } } },
-    orderBy: { dueDate: "asc" },
-  });
+  // Due before today (the team's) — its own due date, or its project's when it has none
+  const today = await teamToday(ctx.teamId);
+  const tasks = (await prisma.task.findMany({
+    where:   { seasonId: season.id, status: { notIn: ["COMPLETE"] }, AND: [dueBefore(today)] },
+    include: { assignees: { select: { name: true } }, project: PROJECT_DUE_SELECT },
+  }))
+    .map((t) => ({ ...t, due: effectiveDue(t)! }))
+    .sort((a, b) => a.due.getTime() - b.due.getTime() || a.name.localeCompare(b.name));
 
   if (tasks.length === 0) return reply("✅ Nothing overdue.");
 
   const lines = tasks.map((t) => {
-    const days = differenceInCalendarDays(today, t.dueDate!);
+    const days = daysUntil(calendarDayKey(t.due), calendarDayKey(today));
     const assignees = t.assignees.map((a) => a.name).join(", ") || "Unassigned";
-    return `• **${t.name}** — ${days} day${days === 1 ? "" : "s"} late · ${assignees}`;
+    return `• **${t.name}** — ${days} day${days === 1 ? "" : "s"} late · ${assignees}${dueFromProject(t) ? ` · with ${t.project!.name}` : ""}`;
   });
 
   return reply(null, [

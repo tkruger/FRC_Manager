@@ -15,6 +15,9 @@ import { canCoordinate, coverage, DEFAULT_MIN_ADULTS, isAdult, isCleared, shiftW
 import { meetingName } from "@/lib/meeting-audience";
 import { audienceOf } from "@/lib/audience";
 import { ShiftAskCard, type ShiftAsk } from "@/components/volunteers/ShiftAskCard";
+import { dueBefore } from "@/lib/projects-server";
+import { HEALTH_CONFIG } from "@/lib/projects";
+import { HealthDot } from "@/components/projects/Health";
 
 const MODULES = [
   { title: "Volunteers",    href: "/volunteers",      desc: "Sign up to help at meetings", color: "#DB2777",          icon: "🙋" },
@@ -94,8 +97,10 @@ export default async function DashboardPage() {
         where: {
           seasonId: activeSeason.id,
           isTemplateTask: false,
-          dueDate:  { lt: now },
           status:   { notIn: ["COMPLETE"] },
+          // Its own due date, or its project's when it has none
+          // Overdue: due before today (the team's day)
+          AND:      [dueBefore(new Date(`${todayKey}T00:00:00Z`))],
           ...(overdueFor ? { assignees: { some: { id: { in: overdueFor } } } } : {}),
         },
       })
@@ -108,6 +113,20 @@ export default async function DashboardPage() {
   const roles = session?.user?.roles ?? [];
   const audience = audienceOf(roles);
   const showVolunteers = isAdult(roles) || canCoordinate(roles);
+
+  // Projects that need attention: at risk, off track or past due (not on parents' home)
+  const riskyProjects = activeSeason && audience !== "parent"
+    ? await prisma.project.findMany({
+        where: {
+          seasonId: activeSeason.id, completedAt: null,
+          OR: [{ health: { in: ["AT_RISK", "OFF_TRACK"] } }, { dueDate: { lt: new Date(`${todayKey}T00:00:00Z`) } }],
+        },
+        orderBy: { dueDate: "asc" },
+        select: { id: true, name: true, health: true, dueDate: true },
+      })
+    : [];
+  const riskText = (p: (typeof riskyProjects)[number]) =>
+    p.dueDate.toISOString().slice(0, 10) < todayKey ? "past due" : HEALTH_CONFIG[p.health].label.toLowerCase();
 
   // Volunteers: your next shift, else how many meetings in the next two weeks still need adults
   // Volunteer requests waiting on this person: the soonest goes at the very top, with Confirm / Can't make it
@@ -293,6 +312,29 @@ export default async function DashboardPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" data-tour="home-stats">
           {statOrder[audience].map((id) => stats[id]).filter(Boolean)}
         </div>
+      )}
+
+      {/* Projects at risk: one line, only when there are some */}
+      {riskyProjects.length > 0 && (
+        <Link href="/tasks/projects?mine=0" className="card no-underline flex items-center gap-3 border-l-4 -mt-4"
+          style={{ borderLeftColor: "var(--color-warning)" }}>
+          <span className="text-xl leading-none" aria-hidden="true">📁</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-(--color-text-primary)">
+              {riskyProjects.length} project{riskyProjects.length === 1 ? " needs" : "s need"} attention
+            </p>
+            <p className="text-small text-(--color-text-secondary) truncate">
+              {riskyProjects.slice(0, 3).map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && " · "}
+                  <HealthDot health={p.health} className="mr-1 align-middle" />{p.name} ({riskText(p)})
+                </span>
+              ))}
+              {riskyProjects.length > 3 && ` · +${riskyProjects.length - 3} more`}
+            </p>
+          </div>
+          <span className="text-sm font-medium text-(--color-secondary) shrink-0">Projects →</span>
+        </Link>
       )}
 
       {/* Module grid */}

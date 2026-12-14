@@ -95,6 +95,9 @@ model User {
   workflowVersions     WorkflowDefinition[]
   assignedTasks        Task[]              @relation("TaskAssignees")
   createdTasks         Task[]              @relation("TaskCreator")
+  ownedProjects        Project[]           @relation("ProjectOwner")
+  createdProjects      Project[]           @relation("ProjectCreator")
+  projectHealthUpdates Project[]           @relation("ProjectHealthBy")
   incidentReports      SafetyIncident[]
   activityLogs         ActivityLog[]
   changeLogs           ChangeLog[]
@@ -313,6 +316,7 @@ model Season {
   robots             Robot[]
   competitionEvents  CompetitionEvent[]
   tasks              Task[]
+  projects           Project[]
   meetings           Meeting[]
   budget             Budget?
   baseInventoryItems BaseInventoryItem[]
@@ -393,6 +397,7 @@ model Robot {
 
   inUseItems    InUseInventoryItem[]
   tasks         Task[]
+  projects      Project[]
   bomItems      BomItem[]
   weightSnaps   WeightSnapshot[]
 }
@@ -1346,6 +1351,9 @@ model Task {
   isTemplateTask       Boolean            @default(false)
   templateId           String?
   completionDate       DateTime?
+  /// The project it is part of. With no due date of its own, it is due on the project's due date
+  projectId            String?
+  project              Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -1356,6 +1364,55 @@ model Task {
   purchaseRequests PurchaseRequest[]
   designReview     DesignReview?
   meetings         Meeting[]   @relation("MeetingTasks")
+
+  @@index([projectId])
+}
+
+/// How a project is going, set by a person (the app only suggests)
+enum ProjectHealth {
+  ON_TRACK
+  AT_RISK
+  OFF_TRACK
+}
+
+/// A body of work that stays on the season's timeline. Its tasks don't each need a date — a task
+/// with none is due on the project's due date. People keep its On track / At risk / Off track
+/// status up to date as its tasks get done.
+model Project {
+  id                String        @id @default(cuid())
+  seasonId          String
+  season            Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  name              String
+  /// Longer notes in Markdown, like a task's details
+  details           String?
+  /// The sub-team new tasks in it start with (empty: several sub-teams)
+  subTeam           SubTeam?
+  /// The robot new tasks in it start with
+  robotId           String?
+  robot             Robot?        @relation(fields: [robotId], references: [id], onDelete: SetNull)
+  ownerId           String?
+  owner             User?         @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// When work starts (empty: its earliest task, or when it was created)
+  startDate         DateTime?
+  dueDate           DateTime
+  health            ProjectHealth @default(ON_TRACK)
+  /// A short note with the latest status ("waiting on gearbox parts")
+  healthNote        String?
+  healthUpdatedAt   DateTime?
+  healthUpdatedById String?
+  healthUpdatedBy   User?         @relation("ProjectHealthBy", fields: [healthUpdatedById], references: [id], onDelete: SetNull)
+  /// When someone was last asked to update the status — asked at most once a day
+  healthAskedAt     DateTime?
+  /// Marked done (all its work finished)
+  completedAt       DateTime?
+  createdById       String?
+  createdBy         User?         @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  tasks Task[]
+
+  @@index([seasonId])
 }
 
 enum TaskPriority {
@@ -1582,6 +1639,10 @@ enum NotificationType {
   ORDER_DRAFT_INVITE
   /// Someone edited an order you're part of
   ORDER_CHANGED
+  /// A task in a project you own was finished: update how the project is going
+  PROJECT_STATUS
+  /// A project's due date is coming up (or all its work is done)
+  PROJECT_DUE_SOON
 }
 
 /// A message a Head Mentor sent to some of the team — in the app (and push), Discord, and/or email

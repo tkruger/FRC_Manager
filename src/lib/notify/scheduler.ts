@@ -15,13 +15,15 @@ import {
 } from "./time";
 import { definitionFor, resolveCurrentStep } from "@/lib/workflow/engine";
 import { coverage, DEFAULT_MIN_ADULTS, shiftWhen } from "@/lib/volunteers";
+import { dueBefore, PROJECT_DUE_SELECT } from "@/lib/projects-server";
+import { dueFromProject, effectiveDue, HEALTH_CONFIG, projectHref, projectProgress } from "@/lib/projects";
 
 const HOUR = 3_600_000;
 /** Cron drift allowance so an "every 3h" reminder doesn't slip to 4h */
 const SLACK = 10 * 60_000;
 export const COUNTDOWN_DAYS = 30;
 
-interface Member {
+export interface Member {
   id:     string;
   roles:  Role[];
   subTeams: SubTeam[];
@@ -80,7 +82,8 @@ export async function runReminders(now = new Date()): Promise<ReminderRunResult>
       ...await purchaseReminders(seasonId, awake, now),
       ...await meetingReminders(seasonId, teamTz, awake, now),
       ...await volunteerReminders(team.id, seasonId, teamTz, members, now),
-      ...await taskDigests(seasonId, awake.filter((m) => m.dailySlot)),
+      ...await taskDigests(seasonId, awake.filter((m) => m.dailySlot), now),
+      ...await projectHeadsUps(seasonId, awake.filter((m) => m.dailySlot), now),
       ...await competitionCountdowns(seasonId, awake.filter((m) => m.dailySlot)),
       ...await toolReminders(team.id, members, now),
       ...await certReminders(awake.filter((m) => m.dailySlot)),
@@ -304,16 +307,18 @@ export async function volunteerReminders(teamId: string, seasonId: string, teamT
 
 // ── Tasks: one morning digest per person ────────────────────────────────────
 
-async function taskDigests(seasonId: string, morning: Member[]): Promise<Candidate[]> {
+/** Exported for tests */
+export async function taskDigests(seasonId: string, morning: Member[], now: Date): Promise<Candidate[]> {
   if (morning.length === 0) return [];
   const tasks = await prisma.task.findMany({
     where: {
       seasonId,
       status:    { not: "COMPLETE" },
-      dueDate:   { not: null },
       assignees: { some: { id: { in: morning.map((m) => m.id) } } },
+      // Due by the day after tomorrow in any time zone — its own date, or its project's
+      AND: [dueBefore(new Date(now.getTime() + 3 * 24 * HOUR))],
     },
-    select: { name: true, dueDate: true, assignees: { select: { id: true } } },
+    select: { name: true, dueDate: true, project: PROJECT_DUE_SELECT, assignees: { select: { id: true } } },
   });
 
   const out: Candidate[] = [];
@@ -321,10 +326,13 @@ async function taskDigests(seasonId: string, morning: Member[]): Promise<Candida
     const mine = tasks.filter((t) => t.assignees.some((a) => a.id === m.id));
     const overdue: string[] = [], today: string[] = [], tomorrow: string[] = [];
     for (const t of mine) {
-      const d = daysUntil(m.local.dateKey, calendarDayKey(t.dueDate!));
-      if (d < 0) overdue.push(t.name);
-      else if (d === 0) today.push(t.name);
-      else if (d === 1) tomorrow.push(t.name);
+      const due = effectiveDue(t);
+      if (!due) continue;
+      const d = daysUntil(m.local.dateKey, calendarDayKey(due));
+      const name = dueFromProject(t) ? `${t.name} (with ${t.project!.name})` : t.name;
+      if (d < 0) overdue.push(name);
+      else if (d === 0) today.push(name);
+      else if (d === 1) tomorrow.push(name);
     }
     if (!overdue.length && !today.length && !tomorrow.length) continue;
 
@@ -346,6 +354,100 @@ async function taskDigests(seasonId: string, morning: Member[]): Promise<Candida
         tag:   "task-digest",
       },
     });
+  }
+  return out;
+}
+
+// ── Projects: heads-ups before the due date, and once when it has passed ────
+
+/** Days before a project's due date that its people hear about it */
+const PROJECT_HEADS_UP = [2, 7];
+
+/** Exported for tests */
+export async function projectHeadsUps(seasonId: string, morning: Member[], now: Date): Promise<Candidate[]> {
+  if (morning.length === 0) return [];
+  const projects = await prisma.project.findMany({
+    where: {
+      seasonId,
+      completedAt: null,
+      // Past due by up to 30 days, or due within the heads-up window
+      dueDate: { gte: new Date(now.getTime() - 30 * 24 * HOUR), lt: new Date(now.getTime() + 9 * 24 * HOUR) },
+    },
+    select: {
+      id: true, name: true, dueDate: true, ownerId: true, health: true, healthNote: true,
+      tasks: { select: { name: true, status: true, assignees: { select: { id: true } } } },
+    },
+  });
+
+  const out: Candidate[] = [];
+  for (const p of projects) {
+    const dueKey = calendarDayKey(p.dueDate);
+    const progress = projectProgress(p.tasks);
+    const url = projectHref(p.id);
+    const tag = `project-${p.id}`;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+    for (const m of morning) {
+      const d = daysUntil(m.local.dateKey, dueKey);
+      const isOwner = m.id === p.ownerId;
+      const mine = p.tasks.filter((t) => t.status !== "COMPLETE" && t.assignees.some((a) => a.id === m.id));
+
+      // Past due with work open: its owner hears once
+      if (d < 0) {
+        if (!isOwner || progress.open === 0) continue;
+        const was = new Date(`${dueKey}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+        out.push({
+          key: `project-late:${p.id}:${dueKey}:${m.id}`,
+          userId: m.id,
+          n: {
+            topic: "projects.status",
+            type:  "PROJECT_STATUS",
+            title: `⚠️ ${p.name} was due ${was} — ${plural(progress.open, "task")} open`,
+            body:  "Update its status, or move its due date if the plan changed.",
+            url:   `${url}?status=1`,
+            tag,
+          },
+        });
+        continue;
+      }
+
+      // The tightest heads-up reached, so a late start doesn't send both at once
+      const threshold = PROJECT_HEADS_UP.find((t) => d <= t);
+      if (threshold === undefined) continue;
+      const when = d === 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`;
+      const key = `project-due:${p.id}:${dueKey}:${threshold}:${m.id}`;
+
+      if (isOwner && (progress.open > 0 || progress.total === 0)) {
+        const status = `Status: ${HEALTH_CONFIG[p.health].label}${p.healthNote ? ` — ${p.healthNote}` : ""}. Still right?`;
+        out.push({
+          key,
+          userId: m.id,
+          n: {
+            topic: "projects.status",
+            type:  "PROJECT_DUE_SOON",
+            title: `📁 ${p.name} is due ${when} — ${progress.total ? `${progress.done} of ${plural(progress.total, "task")} done` : "no tasks yet"}`,
+            body:  mine.length ? `${status} You have ${plural(mine.length, "open task")} in it.` : status,
+            url:   `${url}?status=1`,
+            tag,
+          },
+        });
+      } else if (mine.length > 0 && d >= 2) {
+        // Closer than two days, the task digest lists them
+        const names = mine.map((t) => t.name);
+        out.push({
+          key,
+          userId: m.id,
+          n: {
+            topic: "tasks.due",
+            type:  "PROJECT_DUE_SOON",
+            title: `📁 ${p.name} is due ${when} — ${mine.length} of your tasks ${mine.length === 1 ? "is" : "are"} open`,
+            body:  names.slice(0, 4).join(" · ") + (names.length > 4 ? ` +${names.length - 4} more` : ""),
+            url,
+            tag,
+          },
+        });
+      }
+    }
   }
   return out;
 }

@@ -1,8 +1,12 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { ProjectHealth } from "@/generated/prisma";
 import { SUBTEAM_COLORS, SUBTEAM_OPTIONS, shortDate } from "@/lib/schedule-helpers";
 import { STICKY_COLORS, subTeamNote } from "@/lib/kanban-style";
+import { HEALTH_CONFIG, HEALTH_OPTIONS } from "@/lib/projects";
+import { HealthDot } from "@/components/projects/Health";
 
 // Tasks with no sub-team (OTHER): "Any team", on yellow — the color their sticky notes have on the board
 const SUBTEAM_NAME: Record<string, string> = { ...Object.fromEntries(SUBTEAM_OPTIONS.map((o) => [o.value, o.label])), OTHER: "Any team" };
@@ -20,6 +24,8 @@ interface Props {
   totalTasks: number;
   completeTasks: number;
   subteamStats: Record<string, { total: number; done: number }>;
+  /** Open projects by status (none: the line is hidden) */
+  projectStats?: Record<ProjectHealth, number> | null;
 }
 
 export function SeasonProgressBar({
@@ -31,7 +37,9 @@ export function SeasonProgressBar({
   totalTasks,
   completeTasks,
   subteamStats,
+  projectStats,
 }: Props) {
+  const projectCounts = projectStats ? HEALTH_OPTIONS.filter((h) => projectStats[h] > 0) : [];
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -82,6 +90,23 @@ export function SeasonProgressBar({
           <path d="M8 10.5a.75.75 0 01-.53-.22l-4-4a.75.75 0 111.06-1.06L8 8.69l3.47-3.47a.75.75 0 111.06 1.06l-4 4A.75.75 0 018 10.5z" />
         </svg>
       </button>
+
+      {/* How the open projects are going (outside the toggle: a link can't sit in a button) */}
+      {projectCounts.length > 0 && (
+        <p className="mt-1 text-small text-(--color-text-secondary)">
+          <Link href="/tasks/projects?mine=0" className="inline-flex flex-wrap items-center gap-x-1.5 hover:text-(--color-text-primary)">
+            <span className="font-medium text-(--color-text-primary)">Projects:</span>
+            {projectCounts.map((h, i) => (
+              <span key={h} className="inline-flex items-center gap-1 whitespace-nowrap">
+                {i > 0 && <span aria-hidden="true">·</span>}
+                <HealthDot health={h} />
+                {projectStats![h]} {HEALTH_CONFIG[h].label.toLowerCase()}
+              </span>
+            ))}
+            <span aria-hidden="true">→</span>
+          </Link>
+        </p>
+      )}
 
       {/* Collapsible body */}
       {!collapsed && (

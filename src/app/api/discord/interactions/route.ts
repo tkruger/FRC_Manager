@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { verifyDiscordSignature, pong, ephemeralReply, deferredReply } from "@/lib/discord";
+import { verifyDiscordSignature, pong, ephemeralReply, deferredReply, NO_PINGS } from "@/lib/discord";
 import {
   resolveContext,
   handleLink, handleUnlink, handleWhoami, handleTeamStatus,
@@ -247,10 +247,10 @@ async function deliverLate(appId: string, token: string, payload: { data?: { con
   });
 
   if ((data.flags ?? 0) & 64) {
-    await send(`${hook}/messages/@original`, "PATCH", { content: data.content ?? null, embeds: data.embeds ?? [] });
+    await send(`${hook}/messages/@original`, "PATCH", { content: data.content ?? null, embeds: data.embeds ?? [], allowed_mentions: NO_PINGS });
     return;
   }
-  const posted = await send(hook, "POST", { content: data.content ?? null, embeds: data.embeds ?? [] });
+  const posted = await send(hook, "POST", { content: data.content ?? null, embeds: data.embeds ?? [], allowed_mentions: NO_PINGS });
   if (posted.ok) await send(`${hook}/messages/@original`, "DELETE");
-  else await send(`${hook}/messages/@original`, "PATCH", { content: data.content ?? null, embeds: data.embeds ?? [] });
+  else await send(`${hook}/messages/@original`, "PATCH", { content: data.content ?? null, embeds: data.embeds ?? [], allowed_mentions: NO_PINGS });
 }

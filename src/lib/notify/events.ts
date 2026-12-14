@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { invitedTo, SUBTEAM_LABEL } from "@/lib/meeting-audience";
 import { notifyUsers, notifyRoles } from "./deliver";
 import { calendarDayKey } from "./time";
+import { dueFromProject, effectiveDue } from "@/lib/projects";
 
 function safely(fn: () => Promise<unknown>) {
   return fn().catch((e) => console.error("[notify]", e));
@@ -66,13 +67,15 @@ export function taskAssigned(taskId: string, userIds: string[], actorId: string)
   const recipients = userIds.filter((id) => id !== actorId);
   if (recipients.length === 0) return Promise.resolve();
   return safely(async () => {
-    const t = await prisma.task.findUnique({ where: { id: taskId }, select: { name: true, dueDate: true } });
+    const t = await prisma.task.findUnique({ where: { id: taskId }, select: { name: true, dueDate: true, project: { select: { name: true, dueDate: true } } } });
     if (!t) return;
+    // With no due date of its own, it's due with its project
+    const due = effectiveDue(t);
     await notifyUsers(recipients, {
       topic: "tasks.assigned",
       type:  "TASK_ASSIGNED",
       title: `You were assigned: ${t.name}`,
-      body:  t.dueDate ? `Due ${calendarDayKey(t.dueDate)}` : undefined,
+      body:  due ? `Due ${calendarDayKey(due)}${dueFromProject(t) ? ` with ${t.project!.name}` : ""}` : undefined,
       url:   "/tasks",
     });
   });

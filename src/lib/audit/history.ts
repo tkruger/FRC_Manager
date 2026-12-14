@@ -1,6 +1,7 @@
 // Change history as shown in the app (the item's History list and the Audit log).
 // Safe to import on server and client.
 
+import { projectHref } from "@/lib/projects";
 import type { EntityType, FieldChange } from "./changes-types";
 
 export interface HistoryEntry {
@@ -40,6 +41,7 @@ export function historyHref(e: Pick<HistoryEntry, "entityType" | "entityId" | "a
   switch (e.entityType) {
     case "order":   return `/procurement/requests/${e.entityId}`;
     case "task":    return `/tasks/${e.entityId}`;
+    case "project": return projectHref(e.entityId);
     case "meeting": return `/calendar?meeting=${e.entityId}`;
     case "member":  return `/settings/members#member-${e.entityId}`;
     case "expense": return `/budget/claims/${e.entityId}`;
@@ -48,4 +50,4 @@ export function historyHref(e: Pick<HistoryEntry, "entityType" | "entityId" | "a
   }
 }
 
-export const ENTITY_LABELS: Record<EntityType, string> = { order: "Order", task: "Task", meeting: "Meeting", member: "Member", expense: "Expense claim", broadcast: "Broadcast", budget: "Budget" };
+export const ENTITY_LABELS: Record<EntityType, string> = { order: "Order", task: "Task", project: "Project", meeting: "Meeting", member: "Member", expense: "Expense claim", broadcast: "Broadcast", budget: "Budget" };

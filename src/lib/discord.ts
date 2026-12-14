@@ -99,12 +99,16 @@ export async function followUpInteraction(
         content,
         embeds,
         flags: ephemeral ? 64 : undefined,
+        allowed_mentions: NO_PINGS,
       }),
     }
   );
 }
 
 // ─── Interaction response helpers ──────────────────────────────────────────
+
+/** Command replies never ping anyone: names people typed (a task called "@everyone …") show as text */
+export const NO_PINGS = { parse: [] as string[] };
 
 export const RESPONSE_TYPES = {
   PONG: 1,
@@ -123,6 +127,7 @@ export function reply(content: string | null, embeds?: DiscordEmbed[], ephemeral
       content,
       embeds,
       flags: ephemeral ? 64 : undefined,
+      allowed_mentions: NO_PINGS,
     },
   });
 }

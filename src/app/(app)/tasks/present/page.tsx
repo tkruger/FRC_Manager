@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calendarDayKey, FALLBACK_TIMEZONE, isValidTimezone, localParts } from "@/lib/notify/time";
+import { PROJECT_DUE_SELECT } from "@/lib/projects-server";
+import { dueFromProject, effectiveDue } from "@/lib/projects";
 import { TaskBoardPresenter, type PresenterTask, type PresenterEvent } from "./TaskBoardPresenter";
 
 // The task board on a TV (16:9, 1080p): the Kanban board and an 11-day timeline (today on the
@@ -44,6 +46,7 @@ export default async function PresentTasksPage({ searchParams }: { searchParams:
     select: {
       id: true, name: true, subTeam: true, status: true, priority: true, isMilestone: true,
       startDate: true, dueDate: true, completionDate: true,
+      project: PROJECT_DUE_SELECT,
       assignees: { select: { name: true } },
     },
   });
@@ -56,7 +59,9 @@ export default async function PresentTasksPage({ searchParams }: { searchParams:
     priority: t.priority,
     milestone: t.isMilestone,
     start: t.startDate ? calendarDayKey(t.startDate) : null,
-    due: t.dueDate ? calendarDayKey(t.dueDate) : null,
+    // With no due date of its own, a task in a project is due on the project's
+    due: effectiveDue(t) ? calendarDayKey(effectiveDue(t)!) : null,
+    project: dueFromProject(t) ? t.project!.name : null,
     // Completion is a moment; the day it happened in the team's time zone
     done: t.completionDate ? localParts(t.completionDate, tz).dateKey : null,
     people: t.assignees.map((a) => a.name.split(" ")[0]),
