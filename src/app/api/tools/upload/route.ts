@@ -4,16 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/security/rate-limit";
-import { sensibleImage, teamUploadProblem } from "@/lib/security/uploads";
-
-/** What the file really is, from its first bytes (the browser's type and name can't be trusted) */
-function sniffImage(head: Uint8Array): { type: string; ext: string } | null {
-  const is = (sig: number[], at = 0) => sig.every((b, i) => head[at + i] === b);
-  if (is([0xff, 0xd8, 0xff])) return { type: "image/jpeg", ext: "jpg" };
-  if (is([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { type: "image/png", ext: "png" };
-  if (is([0x52, 0x49, 0x46, 0x46]) && is([0x57, 0x45, 0x42, 0x50], 8)) return { type: "image/webp", ext: "webp" };
-  return null;
-}
+import { sensibleImage, sniffImage, teamUploadProblem } from "@/lib/security/uploads";
 
 export async function POST(request: Request) {
   const session = await auth();

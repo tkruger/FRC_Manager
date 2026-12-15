@@ -26,6 +26,15 @@ export async function teamUploadProblem(teamId: string, bytes: number): Promise<
   return null;
 }
 
+/** What the file really is, from its first bytes (the browser's type and name can't be trusted) */
+export function sniffImage(head: Uint8Array): { type: string; ext: string } | null {
+  const is = (sig: number[], at = 0) => sig.every((b, i) => head[at + i] === b);
+  if (is([0xff, 0xd8, 0xff])) return { type: "image/jpeg", ext: "jpg" };
+  if (is([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return { type: "image/png", ext: "png" };
+  if (is([0x52, 0x49, 0x46, 0x46]) && is([0x57, 0x45, 0x42, 0x50], 8)) return { type: "image/webp", ext: "webp" };
+  return null;
+}
+
 /** Largest picture accepted, in pixels per side and in total (a 48 MP phone photo is about 8000 × 6000) */
 const MAX_SIDE = 10_000;
 const MAX_PIXELS = 50_000_000;
