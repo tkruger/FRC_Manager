@@ -8,7 +8,8 @@
 //   photos/<key>.thumb.jpg  its small version for lists, when it has one
 
 export const FORMAT = "frc-manager-data";
-export const FORMAT_VERSION = 1;
+/** 2: with tool groups and containers. Version 1 (FRC Manager 1.25, format-v1.ts) still imports. */
+export const FORMAT_VERSION = 2;
 export const DATA_FILE = "data.json";
 export const PHOTO_DIR = "photos/";
 

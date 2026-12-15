@@ -17,6 +17,8 @@
 // New things link to what they matched (a new tool in an existing group, a pack list line for an
 // existing toolbox), and get new ids. Photos the new things show are uploaded first (photos route).
 // The one change to existing rows: a group that gets tools in use is no longer archived.
+// A version 1 zip (from FRC Manager 1.25, before tool groups) is first turned into the current
+// layout the way those updates turn a site's own data (upgrade-v1.ts), then imported the same way.
 
 import crypto from "crypto";
 import { z } from "zod";
@@ -32,17 +34,27 @@ import { formatStockTag } from "@/lib/inventory/stock-tags";
 import { PATH_SEP } from "@/lib/locations";
 import { storedPhotoId } from "@/lib/photos";
 import { FORMAT, FORMAT_VERSION, type ImportCounts, type ImportPlanSummary } from "./format";
+import { FORMAT_V1, type TransferDataV1 } from "./format-v1";
+import { upgradeV1 } from "./upgrade-v1";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
 // ── What a zip may hold ─────────────────────────────────────────────────────────
 
+// Limits are wider than anything the app's own forms take (names up to 300, notes up to 5000), so
+// a real zip is never refused over one long field; they only stop absurd ones.
 const LIST = 20_000;
+const SHORT = 1000;
+const LONG = 20_000;
 const id = z.string().min(1).max(64);
-const text = (max = 2000) => z.string().max(max).nullable();
-const name = z.string().trim().min(1).max(200);
+const text = (max: number) => z.string().max(max).nullable();
+const short = text(SHORT);
+const long = text(LONG);
+const name = z.string().trim().min(1).max(SHORT);
 const num = z.number().finite().nullable();
-const int = z.number().int().min(-1_000_000).max(1_000_000);
+/** What the database's whole-number columns hold */
+const int = z.number().int().min(-2_147_483_648).max(2_147_483_647);
+const code = z.string().max(100);
 const photoKey = z.string().regex(/^[a-z0-9]{1,64}$/i).nullable();
 const when = z.string().max(40).nullable();
 
@@ -50,34 +62,36 @@ const TransferSchema = z.object({
   format:  z.literal(FORMAT),
   version: z.literal(FORMAT_VERSION),
   exportedAt: z.string().max(40),
-  team:   z.object({ number: z.number().int(), name: z.string().max(200) }),
-  season: z.object({ name: z.string().max(200), year: z.number().int() }).nullable(),
+  team:   z.object({ number: z.number().int(), name: z.string().max(SHORT) }),
+  season: z.object({ name: z.string().max(SHORT), year: z.number().int() }).nullable(),
   toolSubcategories: z.array(z.object({ id, toolType: z.enum(ToolType), name })).max(LIST),
   toolGroups: z.array(z.object({
-    id, name, toolType: z.enum(ToolType), subcategoryId: id.nullable(), description: text(), photo: photoKey,
-    requiresCertification: z.boolean(), certificationName: text(200), maintenanceIntervalDays: int.nullable(), replacementCost: num,
-    partNumber: text(200), preferredVendor: text(200), productUrl: text(2000), archived: z.boolean(),
+    id, name, toolType: z.enum(ToolType), subcategoryId: id.nullable(), description: long, photo: photoKey,
+    requiresCertification: z.boolean(), certificationName: short, maintenanceIntervalDays: int.nullable(), replacementCost: num,
+    partNumber: short, preferredVendor: short, productUrl: long, archived: z.boolean(),
   })).max(LIST),
   locations: z.array(z.object({
-    id, name, code: z.string().trim().min(1).max(40), kind: z.enum(LocationKind), parentId: id.nullable(), sortOrder: int,
-    travels: z.boolean(), notes: text(),
+    id, name, code: code.trim().min(1), kind: z.enum(LocationKind), parentId: id.nullable(), sortOrder: int,
+    travels: z.boolean(), notes: long,
   })).max(LIST),
   tools: z.array(z.object({
-    id, groupId: id, manufacturer: text(200), model: text(200), assetTag: text(100), serialNumber: text(200),
-    homeLocation: text(400), homeLocationId: id.nullable(), space: z.enum(ToolSpace), condition: z.enum(ToolCondition),
-    lastMaintenanceDate: when, nextMaintenanceDue: when, photo: photoKey, notes: text(), retired: z.boolean(),
+    id, groupId: id, manufacturer: short, model: short, assetTag: short, serialNumber: short,
+    homeLocation: short, homeLocationId: id.nullable(), space: z.enum(ToolSpace), condition: z.enum(ToolCondition),
+    lastMaintenanceDate: when, nextMaintenanceDue: when, photo: photoKey, notes: long, retired: z.boolean(),
   })).max(LIST),
   packLines: z.array(z.object({
     id, kind: z.enum(PackLineKind), locationId: id.nullable(), toolId: id.nullable(), toolGroupId: id.nullable(),
-    subcategoryId: id.nullable(), label: text(200), quantity: z.number().int().min(1).max(10_000), notes: text(), sortOrder: int,
+    subcategoryId: id.nullable(), label: short, quantity: z.number().int().min(1).max(10_000), notes: long, sortOrder: int,
   })).max(LIST),
   inventorySubcategories: z.array(z.object({ id, category: z.enum(ItemCategory), name })).max(LIST),
   inventoryItems: z.array(z.object({
-    id, name, partNumber: text(200), category: z.enum(ItemCategory), subcategoryId: id.nullable(), itemType: z.enum(ItemType),
-    description: text(), unitOfMeasure: z.enum(UnitOfMeasure), currentStock: z.number().finite(), minStockThreshold: z.number().finite(),
-    reorderQuantity: z.number().finite(), preferredSupplier: text(200), alternateSupplier: text(200), supplierLeadDays: int.nullable(),
+    // The app doesn't trim item names, so a blank one gets a stand-in rather than refusing the zip
+    id, name: z.string().max(SHORT).transform((s) => s.trim() || "Unnamed item"),
+    partNumber: short, category: z.enum(ItemCategory), subcategoryId: id.nullable(), itemType: z.enum(ItemType),
+    description: long, unitOfMeasure: z.enum(UnitOfMeasure), currentStock: z.number().finite(), minStockThreshold: z.number().finite(),
+    reorderQuantity: z.number().finite(), preferredSupplier: short, alternateSupplier: short, supplierLeadDays: int.nullable(),
     unitCost: num, isKopItem: z.boolean(), kopSeason: int.nullable(), isFirstChoiceItem: z.boolean(), firstChoiceCreditCost: num,
-    fairMarketValue: num, storageLocation: text(400), photo: photoKey, notes: text(), amountLeft: text(200), stockTag: text(100),
+    fairMarketValue: num, storageLocation: short, photo: photoKey, notes: long, amountLeft: short, stockTag: short,
     archived: z.boolean(), retiredAt: when,
   })).max(LIST),
   photos: z.array(z.object({
@@ -86,16 +100,59 @@ const TransferSchema = z.object({
 });
 export type ImportData = z.infer<typeof TransferSchema>;
 
-/** The zip's data.json, checked; or why it can't be imported */
+/** Version 1 (FRC Manager 1.25, before tool groups and containers; format-v1.ts) */
+const TransferSchemaV1 = z.object({
+  format:  z.literal(FORMAT),
+  version: z.literal(FORMAT_V1),
+  exportedAt: z.string().max(40),
+  team:   z.object({ number: z.number().int(), name: z.string().max(SHORT) }),
+  season: z.object({ name: z.string().max(SHORT), year: z.number().int() }).nullable(),
+  locations: z.array(z.object({
+    id, name: z.string().max(SHORT), code, packedInto: z.boolean(), createdAt: z.string().max(40),
+  })).max(LIST),
+  tools: z.array(z.object({
+    id, name: z.string().max(SHORT), toolType: z.enum(ToolType), manufacturer: short, model: short, assetTag: short,
+    serialNumber: short, homeLocation: short, space: z.enum(ToolSpace), condition: z.enum(ToolCondition),
+    requiresCertification: z.boolean(), certificationName: short, maintenanceIntervalDays: int.nullable(), replacementCost: num,
+    lastMaintenanceDate: when, nextMaintenanceDue: when, photo: photoKey, notes: long, retired: z.boolean(),
+    createdAt: z.string().max(40), updatedAt: z.string().max(40),
+  })).max(LIST),
+  packLines: z.array(z.object({
+    id, toolName: short, label: short, quantity: z.number().int().min(0).max(10_000), notes: long, sortOrder: int,
+    createdAt: z.string().max(40),
+  })).max(LIST),
+  inventorySubcategories: TransferSchema.shape.inventorySubcategories,
+  inventoryItems: TransferSchema.shape.inventoryItems,
+  photos: TransferSchema.shape.photos,
+});
+
+const damaged = (e: z.ZodError) => {
+  const issue = e.issues[0];
+  return `This isn't an FRC Manager data zip, or it's damaged (${issue ? `${issue.path.join(".")}: ${issue.message}` : "unreadable"}).`;
+};
+
+/**
+ * The zip's data.json, checked; or why it can't be imported. A version 1 zip (from a site that
+ * doesn't have tool groups yet) is turned into the current layout first.
+ */
 export function parseTransfer(raw: unknown): { ok: true; data: ImportData } | { ok: false; error: string } {
-  if (raw && typeof raw === "object" && (raw as { format?: unknown }).format === FORMAT && (raw as { version?: unknown }).version !== FORMAT_VERSION) {
-    return { ok: false, error: "This zip was made by a different version of FRC Manager. Export it again from the same version as this site." };
+  let input = raw;
+  if (raw && typeof raw === "object" && (raw as { format?: unknown }).format === FORMAT) {
+    const version = (raw as { version?: unknown }).version;
+    if (version === FORMAT_V1) {
+      const v1 = TransferSchemaV1.safeParse(raw);
+      if (!v1.success) {
+        // An early test-site build also called its zips version 1
+        if ("toolGroups" in raw) return { ok: false, error: "This zip came from an older test-site build. Export it again." };
+        return { ok: false, error: damaged(v1.error) };
+      }
+      input = upgradeV1(v1.data as TransferDataV1);
+    } else if (typeof version === "number" && version > FORMAT_VERSION) {
+      return { ok: false, error: "This zip was made by a newer version of FRC Manager than this site. Update this site first." };
+    }
   }
-  const r = TransferSchema.safeParse(raw);
-  if (!r.success) {
-    const issue = r.error.issues[0];
-    return { ok: false, error: `This isn't an FRC Manager data zip, or it's damaged (${issue ? `${issue.path.join(".")}: ${issue.message}` : "unreadable"}).` };
-  }
+  const r = TransferSchema.safeParse(input);
+  if (!r.success) return { ok: false, error: damaged(r.error) };
   return { ok: true, data: r.data };
 }
 

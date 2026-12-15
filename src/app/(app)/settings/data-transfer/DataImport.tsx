@@ -13,6 +13,10 @@ import {
   COUNT_LABELS, DATA_FILE, FORMAT, MAX_PHOTO_BYTES,
   type ImportCounts, type ImportPlanSummary, type TransferData,
 } from "@/lib/data-transfer/format";
+import type { TransferDataV1 } from "@/lib/data-transfer/format-v1";
+
+/** The zip as the page reads it: the server checks it (and turns a version 1 zip into the current layout) */
+type ZipData = TransferData | TransferDataV1;
 
 /** Photos per upload request: kept well under the 4.5 MB a request may be */
 const BATCH_BYTES = 3_500_000;
@@ -21,7 +25,7 @@ const BATCH_FILES = 40;
 type State =
   | { step: "idle" }
   | { step: "reading" }
-  | { step: "planned"; file: File; data: TransferData; summary: ImportPlanSummary }
+  | { step: "planned"; file: File; data: ZipData; summary: ImportPlanSummary }
   | { step: "importing"; done: number; total: number; label: string }
   | { step: "done"; summary: ImportPlanSummary; photosMissing: number; photosRefused: number };
 
@@ -59,7 +63,7 @@ export function DataImport() {
     try {
       const files = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (f) => f.name === DATA_FILE });
       if (!files[DATA_FILE]) throw new Error("That zip has no data.json — choose a zip downloaded from Data transfer.");
-      const data = JSON.parse(strFromU8(files[DATA_FILE])) as TransferData;
+      const data = JSON.parse(strFromU8(files[DATA_FILE])) as ZipData;
       if (data?.format !== FORMAT) throw new Error("That isn't an FRC Manager data zip.");
       const { summary } = await sendData({ step: "plan", data });
       setState({ step: "planned", file, data, summary });
@@ -71,7 +75,7 @@ export function DataImport() {
     }
   }
 
-  async function run(file: File, data: TransferData, summary: ImportPlanSummary) {
+  async function run(file: File, data: ZipData, summary: ImportPlanSummary) {
     const total = summary.photoKeys.length;
     setState({ step: "importing", done: 0, total, label: "Uploading photos" });
     try {
