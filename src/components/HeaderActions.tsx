@@ -62,7 +62,8 @@ function useRun() {
       case "download": { const a = document.createElement("a"); a.href = item.href; a.download = ""; a.click(); return; }
       case "action":   firePageAction(item.action); return;
       case "share":    await shareLink(item.path, item.title, item.text); return;
-      case "print":    window.print(); return;
+      // After the ⋯ menu has closed, so it isn't printed on top of the page
+      case "print":    setTimeout(() => window.print(), 150); return;
       case "csv":      setBusy(item.label); try { await exportOrdersCsv(item); } finally { setBusy(null); } return;
     }
   }
@@ -149,7 +150,7 @@ function MoreMenu({ items, run }: { items: HeaderItem[]; run: (i: HeaderItem) =>
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={6} collisionPadding={12}
           // Solid — never see-through (the theme's raised surfaces are)
-          className="z-50 min-w-52 rounded-lg border border-(--color-border-strong) bg-(--color-surface) p-1 shadow-2xl">
+          className="no-print z-50 min-w-52 rounded-lg border border-(--color-border-strong) bg-(--color-surface) p-1 shadow-2xl">
           {items.map((i, n) => {
             const Icon = i.kind === "share" ? ShareIcon : i.icon ? ICONS[i.icon] : null;
             return (

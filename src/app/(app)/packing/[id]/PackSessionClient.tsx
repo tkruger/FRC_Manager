@@ -14,6 +14,7 @@ import { PATH_SEP, locationKindLabel } from "@/lib/locations";
 import { CONDITION_BADGE } from "@/app/(app)/tools/tool-helpers";
 import { conditionLabel } from "@/app/(app)/tools/[id]/unit-labels";
 import { KindIcon } from "../ContainerBoard";
+import { PackChecklist, buildChecklist } from "@/components/packing/PackChecklist";
 import {
   packScanAction, packToolAction, tickPackItemAction, setPackEntryLocationAction, packAllHereAction,
   unpackEntryAction, finishPackingAction, deletePackSessionAction,
@@ -477,9 +478,19 @@ export function PackSessionClient({ sessionId, title, subtitle, competitionId, f
   const intoLeft = into ? stillToPack(into) : [];
   const loose = linesAt.get(LOOSE) ?? [];
   const empty = result.needed === 0;
+  const checklist = useMemo(() => buildChecklist(locations, lines, homeTools, result, entries), [locations, lines, homeTools, result, entries]);
 
   return (
-    <div className="space-y-6">
+    <>
+    {/* Printing gives a checklist laid out like the toolboxes, not this screen */}
+    <PackChecklist
+      title={title}
+      subtitle={[subtitle, `${result.packed} of ${result.needed} packed`, finished && "finished"].filter(Boolean).join(" · ")}
+      checklist={checklist}
+      showState
+      extras={extras.map((e) => `${e.tool ? toolLabel(e.tool) : "Tool"}${e.locationId ? ` (in ${pathOf(e.locationId)})` : ""}`)}
+    />
+    <div className="space-y-6 print:hidden">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
@@ -490,7 +501,7 @@ export function PackSessionClient({ sessionId, title, subtitle, competitionId, f
           </p>
         </div>
         <div className="no-print flex flex-wrap gap-2 sm:justify-end">
-          <Button variant="outline" size="sm" onClick={() => window.print()}>Print</Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()}>Print checklist</Button>
           {manager && (
             <Button variant="outline" size="sm" disabled={isPending}
               onClick={() => act(() => finishPackingAction(sessionId, !finished), true)}>
@@ -703,5 +714,6 @@ export function PackSessionClient({ sessionId, title, subtitle, competitionId, f
         </section>
       )}
     </div>
+    </>
   );
 }

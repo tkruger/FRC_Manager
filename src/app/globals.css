@@ -539,6 +539,9 @@ html { -webkit-tap-highlight-color: transparent; }
     --color-info:           #1D3A8A;
   }
   html, body { background: #fff !important; }
+  :root, [data-theme="dark"] { color-scheme: light; }
+  /* body fades its background over 300ms; without this the page prints mid-fade, still dark */
+  *, *::before, *::after { transition: none !important; animation: none !important; }
   #app-shell header.fixed, #app-shell nav.fixed, .bg-orbs, .no-print { display: none !important; }
   #app-shell main { padding: 0 !important; }
   html.standalone #app-shell > main { position: static !important; overflow: visible !important; }

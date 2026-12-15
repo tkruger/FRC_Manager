@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { canEditLocations, canManagePacking, computePacking, itemsForSession } from "@/lib/packing";
+import { canEditLocations, canManagePacking, computePacking, itemsForSession, packItemTitle } from "@/lib/packing";
 import { loadPackingPlan, planEntries } from "@/lib/packing-server";
 import { loadLocationTree } from "@/lib/locations-server";
 import { loadMoveTargets, loadPackLines, loadPartBoxItems, loadPickerData } from "@/components/packing/picker-data";
@@ -13,6 +13,7 @@ import { StartPacking } from "./StartPacking";
 import { LooseItems } from "./LooseItems";
 import { NewContainerDialog } from "./NewContainerDialog";
 import { ContainerBoard } from "./ContainerBoard";
+import { PackChecklist, buildChecklist } from "@/components/packing/PackChecklist";
 
 /** "Mar 6" */
 function dayLabel(d: Date) {
@@ -129,9 +130,18 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
   }
 
   const nothingPlanned = containers.length === 0 && looseLines.length === 0;
+  const checklist = buildChecklist(
+    plan.locations,
+    plan.lines.map((l) => ({ id: l.id, kind: l.kind, locationId: l.locationId, quantity: l.quantity, title: packItemTitle(l), notes: l.notes })),
+    plan.tools.map((t) => ({ id: t.id, groupId: t.groupId, homeLocationId: t.homeLocationId, name: t.group.name, assetTag: t.assetTag })),
+    planned,
+  );
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <>
+    {/* Printing gives a blank checklist laid out like the toolboxes */}
+    <PackChecklist title="Packing checklist" subtitle="What goes to every competition" checklist={checklist} showState={false} />
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 print:hidden">
       <PageHeader
         title="Packing"
         help="packing"
@@ -139,6 +149,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
         items={[
           editor && { kind: "action", place: "primary", icon: "plus", label: "Toolbox", action: "packing:new-toolbox" },
           editor && { kind: "action", place: "secondary", icon: "plus", label: "Tote", action: "packing:new-tote" },
+          !nothingPlanned && { kind: "print", place: "secondary", icon: "print", label: "Print checklist" },
           { kind: "link", place: "menu", label: "Scan a tool or location", href: "/tools/scan" },
           { kind: "link", place: "menu", label: "All locations", href: "/tools/locations" },
         ]}
@@ -244,5 +255,6 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
         </section>
       )}
     </div>
+    </>
   );
 }

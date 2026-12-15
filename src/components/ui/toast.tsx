@@ -40,7 +40,7 @@ export function Toaster() {
     <div
       aria-live="polite"
       // Above the phone tab bar; bottom-right on larger screens
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-[100] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:right-6 lg:left-auto"
+      className="no-print pointer-events-none fixed inset-x-0 bottom-20 z-[100] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:right-6 lg:left-auto"
     >
       {toasts.map((t) => (
         <div

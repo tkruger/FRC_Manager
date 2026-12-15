@@ -391,7 +391,7 @@ export default function HelpPage() {
           <li>Team Leadership or a Head Mentor taps <b>Start packing</b> and picks the competition. A banner on Home, Tools and the competition&apos;s page lets everyone join in.</li>
           <li>Go container by container: scan a toolbox, drawer or tote code to say where you&apos;re packing, then scan each tool that goes in. A tool packed somewhere other than its plan still counts, and shows where it was planned for.</li>
           <li>No barcode handy? Tick part boxes and other items, count &ldquo;any 2&rdquo; tool groups by hand, or tap <b>All here</b> on a drawer or container to pack everything planned there in one go.</li>
-          <li><b>Where is it?</b> searches the plan — &ldquo;calipers&rdquo; shows Red toolbox › Drawer 2. <b>Print</b> the list to take to the event.</li>
+          <li><b>Where is it?</b> searches the plan — &ldquo;calipers&rdquo; shows Red toolbox › Drawer 2. <b>Print checklist</b> prints a paper checklist with a column for each toolbox or tote and a row for each drawer, with what&apos;s already packed ticked. The Packing tab prints a blank one.</li>
           <li>Finish packing when it&apos;s all in. Packing is a checklist only: it doesn&apos;t check tools out or change where they live.</li>
         </Steps>
         <p>Anyone on the team — parents too — can scan, tick, count and use All here, and put tools away by scanning. Build Leads, Inventory Admins, Team Leadership and Head Mentors build containers, choose what goes in each drawer and edit the pack list. Team Leadership and Head Mentors start and finish packing.</p>
