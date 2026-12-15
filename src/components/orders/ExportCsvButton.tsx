@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { createOrderExportLinkAction } from "@/app/actions/orders";
-import { isIos, isStandalone } from "@/lib/push-client";
+import { inIphoneApp, openInSafari } from "@/lib/print-client";
 
 /**
  * Downloads an order export (one order, or every order on a tab). In the iPhone/iPad home-screen app —
@@ -13,7 +13,7 @@ import { isIos, isStandalone } from "@/lib/push-client";
  */
 export async function exportOrdersCsv({ order, view }: { order?: string; view?: string }) {
   const params = order ? `order=${encodeURIComponent(order)}` : `view=${encodeURIComponent(view ?? "open")}`;
-  if (!(isIos() && isStandalone())) {
+  if (!inIphoneApp()) {
     // Normal browsers: the session cookie authorizes a plain download
     const a = document.createElement("a");
     a.href = `/api/orders/csv?${params}`;
@@ -23,13 +23,7 @@ export async function exportOrdersCsv({ order, view }: { order?: string; view?: 
   }
   const res = await createOrderExportLinkAction(order ? { order } : { view });
   if (!res.success) { toast.error(res.error); return; }
-  const url = new URL(res.path, window.location.origin).href;
-  // x-safari-https:// opens Safari itself (iOS 17+). If that doesn't take us
-  // out of the app, fall back to an in-app browser window.
-  window.location.href = url.replace(/^https?:\/\//, (m) => `x-safari-${m}`);
-  setTimeout(() => {
-    if (document.visibilityState === "visible") window.open(url, "_blank");
-  }, 1200);
+  openInSafari(res.path);
   toast.success("Opening the export in Safari…");
 }
 

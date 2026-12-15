@@ -13,6 +13,8 @@ import { canEditLocations, canManagePacking, LIVE_PACK_ITEM } from "@/lib/packin
 import { locationPath } from "@/lib/locations";
 import { resolveScanCode } from "@/lib/scan-code";
 import { plainArgs, plainObject } from "@/lib/action-args";
+import { createSignedToken } from "@/lib/signed-link";
+import { CHECKLIST_LINK } from "@/lib/packing-checklist-link";
 
 type Result = { success: true; message?: string } | { success: false; error: string };
 
@@ -223,6 +225,26 @@ export async function movePackItemAction(id: string, direction: "up" | "down"): 
   await prisma.$transaction(items.map((x, n) => prisma.packListItem.update({ where: { id: x.id }, data: { sortOrder: n + 1 } })));
   refresh();
   return { success: true };
+}
+
+// ── The checklist PDF ─────────────────────────────────────────────────────────
+
+/**
+ * A short-lived link to the packing checklist PDF (blank, or a packing session's) that works
+ * without a login: the iPhone home-screen app can't print a page, and the Safari window it opens
+ * the PDF in isn't signed in.
+ */
+export async function createChecklistLinkAction(sessionId: string | null): Promise<{ success: true; path: string } | { success: false; error: string }> {
+  plainArgs(sessionId);
+  const me = await member();
+  if (!me) return { success: false, error: "Not authenticated." };
+  if (sessionId !== null) {
+    if (typeof sessionId !== "string") return { success: false, error: "Packing not found." };
+    const owned = await prisma.packSession.findFirst({ where: { id: sessionId, teamId: me.teamId }, select: { id: true } });
+    if (!owned) return { success: false, error: "Packing not found." };
+  }
+  const token = createSignedToken(CHECKLIST_LINK, { userId: me.userId, teamId: me.teamId, session: sessionId });
+  return { success: true, path: `/api/packing/checklist?token=${encodeURIComponent(token)}` };
 }
 
 // ── Packing sessions ─────────────────────────────────────────────────────────

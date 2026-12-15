@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { firePageAction } from "@/components/page-actions";
 import { shareLink } from "@/components/ShareButton";
 import { exportOrdersCsv } from "@/components/orders/ExportCsvButton";
+import { printPage, type PrintPdf } from "@/lib/print-client";
 
 const ICONS = {
   plus: Plus, edit: Pencil, status: ListChecks, refresh: RefreshCw, download: Download, upload: FileUp, print: Printer,
@@ -50,7 +51,8 @@ export type HeaderItem = {
   | { kind: "action"; action: string }
   | { kind: "share"; path: string; title: string; text?: string }
   | { kind: "csv"; order?: string; view?: string }
-  | { kind: "print" }
+  /** pdf: the same thing as a PDF, for where a page can't be printed (the iPhone home-screen app) */
+  | { kind: "print"; pdf?: PrintPdf }
 );
 
 function useRun() {
@@ -62,8 +64,7 @@ function useRun() {
       case "download": { const a = document.createElement("a"); a.href = item.href; a.download = ""; a.click(); return; }
       case "action":   firePageAction(item.action); return;
       case "share":    await shareLink(item.path, item.title, item.text); return;
-      // After the ⋯ menu has closed, so it isn't printed on top of the page
-      case "print":    setTimeout(() => window.print(), 150); return;
+      case "print":    await printPage(item.pdf); return;
       case "csv":      setBusy(item.label); try { await exportOrdersCsv(item); } finally { setBusy(null); } return;
     }
   }

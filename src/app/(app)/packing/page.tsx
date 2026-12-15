@@ -149,7 +149,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
         items={[
           editor && { kind: "action", place: "primary", icon: "plus", label: "Toolbox", action: "packing:new-toolbox" },
           editor && { kind: "action", place: "secondary", icon: "plus", label: "Tote", action: "packing:new-tote" },
-          !nothingPlanned && { kind: "print", place: "secondary", icon: "print", label: "Print checklist" },
+          !nothingPlanned && { kind: "print", pdf: { packingChecklist: null }, place: "secondary", icon: "print", label: "Print checklist" },
           { kind: "link", place: "menu", label: "Scan a tool or location", href: "/tools/scan" },
           { kind: "link", place: "menu", label: "All locations", href: "/tools/locations" },
         ]}

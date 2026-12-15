@@ -57,6 +57,8 @@ export default auth((req) => {
   // CSV exports opened in Safari from the iPhone app carry a signed, short-lived
   // token instead of a login (the route verifies it)
   if (pathname === "/api/orders/csv" && req.nextUrl.searchParams.has("token")) return next();
+  // …and so does the packing checklist PDF, opened from the iPhone app (which can't print a page)
+  if (pathname === "/api/packing/checklist" && req.nextUrl.searchParams.has("token")) return next();
 
   if (!req.auth) {
     const loginUrl = new URL("/login", req.url);

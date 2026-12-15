@@ -15,6 +15,7 @@ import { CONDITION_BADGE } from "@/app/(app)/tools/tool-helpers";
 import { conditionLabel } from "@/app/(app)/tools/[id]/unit-labels";
 import { KindIcon } from "../ContainerBoard";
 import { PackChecklist, buildChecklist } from "@/components/packing/PackChecklist";
+import { printPage } from "@/lib/print-client";
 import {
   packScanAction, packToolAction, tickPackItemAction, setPackEntryLocationAction, packAllHereAction,
   unpackEntryAction, finishPackingAction, deletePackSessionAction,
@@ -501,7 +502,7 @@ export function PackSessionClient({ sessionId, title, subtitle, competitionId, f
           </p>
         </div>
         <div className="no-print flex flex-wrap gap-2 sm:justify-end">
-          <Button variant="outline" size="sm" onClick={() => window.print()}>Print checklist</Button>
+          <Button variant="outline" size="sm" onClick={() => printPage({ packingChecklist: sessionId })}>Print checklist</Button>
           {manager && (
             <Button variant="outline" size="sm" disabled={isPending}
               onClick={() => act(() => finishPackingAction(sessionId, !finished), true)}>
