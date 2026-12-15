@@ -12,6 +12,12 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.25.2", date: "December 2026", title: "Copy your data to the test site",
+    items: [
+      <>Head Mentors can download the team&apos;s <b>tools, locations, pack list and inventory</b>, photos included, as one zip — to try new features on the FRC Manager test site with the team&apos;s real data.</>,
+    ],
+  },
+  {
     version: "1.25.1", date: "November 2026", title: "FRC Manager on your phone",
     items: [
       <>The <Link href="/about">About page</Link> now shows every feature on a phone too, with a new <b>On your phone</b> section — installing it from your home screen, push notifications, scanning tool tags and tabs that fit your role.</>,

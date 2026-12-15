@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.25.2 — 2026-12-15
+
+- **Data transfer export** (Head Mentors; open /settings/data-transfer — it isn't linked anywhere): download the team's tools, locations, pack list and active-season inventory, photos included, as a zip to import on the test site. Tool history, checkouts and past packing aren't included. This release only exports; importing is on the test site
+
 ## 1.25.1 — 2026-11-23
 
 - **About page shows FRC Manager on a phone**: each feature's computer screenshot now has the same page on a phone in front of it, and a new **On your phone** section covers installing it from the home screen, push notifications, scanning tool tags with the camera, and the bottom tabs that fit each role
