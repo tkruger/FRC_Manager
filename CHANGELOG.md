@@ -31,6 +31,11 @@
 - **Past packing keeps its checklist**: a finished packing list is now checked against the pack list as it was when it finished, so adding or removing lines later doesn't change it. Removing a line that was ever packed keeps it for past packing instead of deleting it (and its ticks)
 - **Locations show their QR code again**: each location on Tools → Locations has a **QR code** button with the code and a **Download SVG** for making labels
 - **Discord `/task block` tells the team**: blocking a task from Discord now sends the same "Task blocked" notification to its assignees and the Build Leads and Head Mentors as blocking it in the app
+
+## 1.25.2 — 2026-12-15
+
+- **Data transfer export** (Head Mentors; open /settings/data-transfer — it isn't linked anywhere): download the team's tools, locations, pack list and active-season inventory, photos included, as a zip to import on the test site. Tool history, checkouts and past packing aren't included. This release only exports; importing is on the test site
+
 ## 1.25.1 — 2026-11-23
 
 - **About page shows FRC Manager on a phone**: each feature's computer screenshot now has the same page on a phone in front of it, and a new **On your phone** section covers installing it from the home screen, push notifications, scanning tool tags with the camera, and the bottom tabs that fit each role
