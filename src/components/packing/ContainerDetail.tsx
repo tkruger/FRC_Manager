@@ -127,11 +127,14 @@ export function ContainerDetail(props: ContainerDetailProps) {
 
           {canEdit ? (
             <div className="flex items-start gap-3">
+              {/* The button is the (44px on phones) tap target; the visible switch is the inner track */}
               <button type="button" role="switch" aria-checked={container.travels} aria-labelledby="travels-label" aria-describedby="travels-hint"
                 disabled={pending} onClick={() => setTravels(!container.travels)}
-                className={cn("relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50",
-                  container.travels ? "bg-(--color-primary)" : "bg-(--color-border)")}>
-                <span className={cn("inline-block h-5 w-5 rounded-full bg-white shadow transition-transform", container.travels ? "translate-x-5" : "translate-x-0.5")} />
+                className="mt-0.5 flex shrink-0 pointer-coarse:-mt-2.5 items-center justify-center rounded-full disabled:opacity-50">
+                <span className={cn("relative block h-6 w-11 rounded-full transition-colors",
+                  container.travels ? "bg-(--color-primary)" : "bg-(--color-border-strong)")}>
+                  <span className={cn("absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform", container.travels ? "translate-x-[22px]" : "translate-x-0.5")} />
+                </span>
               </button>
               <div>
                 <p id="travels-label" className="text-sm font-medium text-(--color-text-primary)">Goes to competitions</p>
@@ -258,7 +261,8 @@ function AreaCard({ container, area, index = 0, areas, target, areaTools, areaLi
       className="card scroll-mt-24 space-y-3 target:ring-2 target:ring-(--color-primary)">
       <div className="flex flex-wrap items-start gap-3">
         {area && <LocationQrButton code={area.code} name={target.name} />}
-        <div className="min-w-0 flex-1">
+        {/* A real minimum width, so on a phone the buttons wrap below instead of squeezing the name */}
+        <div className="min-w-36 flex-1">
           {renaming !== null ? (
             <form onSubmit={saveName} className="flex flex-wrap gap-2">
               <label htmlFor={`${headingId}-name`} className="sr-only">Name of the {word}</label>

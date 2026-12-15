@@ -104,7 +104,8 @@ function LocationItem({ location: l }: { location: LocationRow }) {
               {l.children.length > 0 && ` · ${l.children.length} ${childWord}${l.children.length === 1 ? "" : "s"}`}
             </span>
           </span>
-          {l.travels && <Badge variant="info" className="hidden shrink-0 sm:inline-flex">Goes to competitions</Badge>}
+          {/* The wrapper hides it on phones: .badge sets display itself, which beats Tailwind's `hidden` */}
+          {l.travels && <span className="hidden shrink-0 sm:inline-flex"><Badge variant="info">Goes to competitions</Badge></span>}
           <ChevronRight className="h-4 w-4 shrink-0 text-(--color-text-secondary)" aria-hidden />
         </Link>
       </div>
