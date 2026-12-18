@@ -12,6 +12,16 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.26", date: "December 2026", title: "Packing, tool groups and projects",
+    items: [
+      <>A new <b>Packing</b> tab for getting to competitions: set up your <b>toolboxes, drawers, totes and part boxes</b>, each with its own QR code, plan what lives in each one, pack for an event drawer by drawer, and <b>print a checklist</b> laid out like your toolboxes.</>,
+      <><b>Tools are now in folders</b>, like inventory, and each kind of tool is a <b>tool group</b> — &quot;Cordless drill · 3 tools · 2 available&quot; — with one set of certification, maintenance and cost settings for all of them. Your existing tools were grouped by name.</>,
+      <><b>Projects</b> under Tasks: bigger pieces of work with an owner, a due date and their own tasks, and an On track / At risk / Off track status the app helps keep up to date.</>,
+      <><b>Scrum view</b> on Tasks: flip the Scrum switch to pick anyone&apos;s tasks, or a sub-team&apos;s, for going round the room at a stand-up.</>,
+      <>A task due today is no longer shown as overdue until tomorrow, and several pack list fixes.</>,
+    ],
+  },
+  {
     version: "1.25.2", date: "December 2026", title: "Copy your data to the test site",
     items: [
       <>Head Mentors can download the team&apos;s <b>tools, locations, pack list and inventory</b>, photos included, as one zip — to try new features on the FRC Manager test site with the team&apos;s real data.</>,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.26.0 — 2026-12-18
+
 - **Scrum view on Tasks**: a **Scrum** switch next to My tasks / All tasks swaps that button for a picker — mine, everyone's, any one person's or a sub-team's — on Kanban, List, Gantt and Projects, for going round the room at a stand-up. Off by default; once turned on it stays on for that device
 - **Data transfer** (Head Mentors; open /settings/data-transfer — it isn't linked anywhere): download the team's tools, tool groups, locations, packing plan and inventory, photos included, as a zip, and import it on the test site. Importing only adds what that site doesn't have yet (tools by asset tag, inventory by stock tag, locations by name or code, groups by name) and never changes or deletes what's there; a tag or code that's already used there by something else gets a new one. Importing is refused on the real site. Zips from 1.25.2 (before tool groups) import too: they're sorted into tool groups and locations get a kind, the same way this update does it to the real site's data
 - **Packing tab, with toolboxes, totes and part boxes**: a new **Packing** tab (after Tools; under More on phones) for getting everything to competitions
