@@ -12,6 +12,7 @@ import { ownerWhere, teamDay } from "@/lib/projects-server";
 import { canCreateProject, daysLeft, HEALTH_CONFIG, HEALTH_OPTIONS, projectHref, projectProgress, suggestHealth } from "@/lib/projects";
 import { shortDate, SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
 import { TasksTabBar } from "../TasksTabBar";
+import { parseWho, scrumPeople } from "@/lib/tasks/who";
 import { ProjectFormDialog } from "./ProjectForm";
 import { NewProjectButton, ProjectFilters } from "./ProjectFilters";
 import { leftText, NEW_PROJECT_ACTION, ProgressLine, SubTeamChip, SuggestionText, timeAgo } from "./parts";
@@ -22,14 +23,17 @@ const SUBTEAMS = new Set(SUBTEAM_OPTIONS.map((o) => o.value));
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mine?: string; subTeam?: string }>;
+  searchParams: Promise<{ mine?: string; who?: string; subTeam?: string }>;
 }) {
-  const { mine, subTeam: rawSubTeam } = await searchParams;
-  const showMineOnly = mine !== "0";
-  const subTeam = rawSubTeam && SUBTEAMS.has(rawSubTeam) ? (rawSubTeam as SubTeam) : null;
+  const { mine, who: whoParam, subTeam: rawSubTeam } = await searchParams;
+  const who = parseWho(mine, whoParam);
+  // Mine, or (Scrum view) one person's: the projects they own, started or have tasks in
+  const showMineOnly = who.kind === "me" || who.kind === "person";
+  const subTeam = who.kind === "subTeam" ? who.subTeam : rawSubTeam && SUBTEAMS.has(rawSubTeam) ? (rawSubTeam as SubTeam) : null;
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
   const me = session.user.id;
+  const personId = who.kind === "person" ? who.id : me;
   const canCreate = canCreateProject(session.user.roles);
 
   const season = await prisma.season.findFirst({
@@ -68,10 +72,10 @@ export default async function ProjectsPage({
   });
   // "Mine": projects I own, started, or have tasks in
   const mineFilter: Prisma.ProjectWhereInput = {
-    OR: [{ ownerId: me }, { createdById: me }, { tasks: { some: { assignees: { some: { id: me } } } } }],
+    OR: [{ ownerId: personId }, { createdById: personId }, { tasks: { some: { assignees: { some: { id: personId } } } } }],
   };
 
-  const [projects, inSeason, everyones, members] = await Promise.all([
+  const [projects, inSeason, everyones, members, people] = await Promise.all([
     prisma.project.findMany({
       where:  { seasonId: season.id, AND: showMineOnly ? [...filters, mineFilter] : filters },
       select: {
@@ -89,8 +93,10 @@ export default async function ProjectsPage({
     canCreate
       ? prisma.user.findMany({ where: ownerWhere(session.user.teamId), select: { id: true, name: true }, orderBy: { name: "asc" } })
       : [],
+    scrumPeople(session.user.teamId),
   ]);
 
+  const personName = who.kind === "person" ? (people.find((p) => p.id === who.id)?.name ?? "This person") : null;
   const othersHidden = showMineOnly ? everyones - projects.length : 0;
   const showAllHref = `/tasks/projects?mine=0${subTeam ? `&subTeam=${subTeam}` : ""}`;
 
@@ -116,7 +122,7 @@ export default async function ProjectsPage({
         items={[canCreate && { kind: "action", place: "primary", label: "+ New project", action: NEW_PROJECT_ACTION }]}
       />
 
-      <TasksTabBar />
+      <TasksTabBar people={people} />
 
       {inSeason === 0 ? (
         <EmptyState canCreate={canCreate} />
@@ -135,7 +141,7 @@ export default async function ProjectsPage({
             <div className="card text-center py-10 space-y-2">
               <p className="text-body text-(--color-text-primary)">
                 {showMineOnly
-                  ? "You don't own, started or have tasks in any projects here."
+                  ? (personName ? `${personName} doesn't own, didn't start and has no tasks in any projects here.` : "You don't own, started or have tasks in any projects here.")
                   : "No projects match these filters."}
               </p>
               {showMineOnly && othersHidden > 0 && (
@@ -152,7 +158,7 @@ export default async function ProjectsPage({
             <>
               {othersHidden > 0 && (
                 <p className="text-small text-(--color-text-secondary)">
-                  Showing your projects.{" "}
+                  {personName ? `Showing ${personName}'s projects.` : "Showing your projects."}{" "}
                   <Link href={showAllHref} className="text-(--color-secondary) hover:underline">
                     Show all {projects.length + othersHidden}
                   </Link>

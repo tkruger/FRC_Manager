@@ -13,10 +13,11 @@ import { daysBetween, SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
 import { PageHeader } from "@/components/PageHeader";
 import { kickoffOf } from "@/lib/competition";
 import { HAS_DUE } from "@/lib/projects-server";
+import { parseWho, scrumPeople, whoTaskWhere } from "@/lib/tasks/who";
 
-export default async function GanttPage({ searchParams }: { searchParams: Promise<{ subTeam?: string; mine?: string }> }) {
-  const { subTeam, mine } = await searchParams;
-  const showMineOnly = mine !== "0";
+export default async function GanttPage({ searchParams }: { searchParams: Promise<{ subTeam?: string; mine?: string; who?: string }> }) {
+  const { subTeam, mine, who: whoParam } = await searchParams;
+  const who = parseWho(mine, whoParam);
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
 
@@ -29,7 +30,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
   const robots = await robotFilter(activeSeason.id);
   const activeRobotId = robots.robotId;
 
-  const [tasks, allTaskStats] = await Promise.all([
+  const [tasks, allTaskStats, people] = await Promise.all([
     prisma.task.findMany({
       where: {
         seasonId: activeSeason.id,
@@ -37,7 +38,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
         ...(activeRobotId ? { OR: [{ robotId: activeRobotId }, { robotId: null }] } : {}),
         // At least one date of its own, or a project to take its due date from
         AND: [{ OR: [{ startDate: { not: null } }, HAS_DUE] }],
-        ...(showMineOnly ? { assignees: { some: { id: session.user.id } } } : {}),
+        ...whoTaskWhere(who, session.user.id),
       },
       include: {
         assignees: { select: { name: true } },
@@ -55,6 +56,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
       where: { seasonId: activeSeason.id },
       select: { status: true, subTeam: true },
     }),
+    scrumPeople(session.user.teamId),
   ]);
 
   // Open projects by status, for the season card (as on Kanban and List)
@@ -161,7 +163,7 @@ export default async function GanttPage({ searchParams }: { searchParams: Promis
         projectStats={projectStats}
       />
 
-      <TasksTabBar />
+      <TasksTabBar people={people} />
 
       {ganttTasks.length === 0 ? (
         <div className="card text-center py-12">

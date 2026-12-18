@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { SUBTEAM_OPTIONS } from "@/lib/schedule-helpers";
 
 const STORAGE_KEY = "frc-tasks-mine";
+/** Scrum view on this device: a picker for anyone's (or any sub-team's) tasks instead of Mine / All */
+const SCRUM_KEY = "frc-tasks-scrum";
+
+function readStore(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStore(key: string, value: string | null) {
+  try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* private window */ }
+}
 
 const TABS = [
   {
@@ -46,20 +56,24 @@ function PeopleIcon({ className }: { className?: string }) {
   );
 }
 
-export function TasksTabBar() {
+export function TasksTabBar({ people = [] }: { people?: { id: string; name: string }[] }) {
   const router      = useRouter();
   const pathname    = usePathname();
   const searchParams = useSearchParams();
   const view        = searchParams.get("view") ?? "";
-  const showMineOnly = searchParams.get("mine") !== "0";
+  const who         = searchParams.get("who");
+  const showMineOnly = !who && searchParams.get("mine") !== "0";
   // On Projects, "mine" is the projects I own, started or have tasks in
   const onProjects   = pathname.startsWith("/tasks/projects");
   const noun         = onProjects ? "projects" : "tasks";
+  // Read after mounting (the server can't know it); a person's link with ?who= turns it on
+  const [scrum, setScrum] = useState(false);
 
   // On mount: if URL has no explicit mine param, apply saved preference
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "0" && searchParams.get("mine") === null) {
+    if (readStore(SCRUM_KEY) === "1" || who) setScrum(true);
+    const stored = readStore(STORAGE_KEY);
+    if (stored === "0" && searchParams.get("mine") === null && !who) {
       // Saved preference is "all tasks" but URL is using the default (mine)
       const params = new URLSearchParams(searchParams.toString());
       params.set("mine", "0");
@@ -69,29 +83,41 @@ export function TasksTabBar() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function tabHref(base: string) {
-    if (showMineOnly) return base;
     const sep = base.includes("?") ? "&" : "?";
+    if (who) return `${base}${sep}who=${encodeURIComponent(who)}`;
+    if (showMineOnly) return base;
     return `${base}${sep}mine=0`;
   }
 
-  function handleToggle() {
-    const nowShowingMine = showMineOnly;
-    // Persist to localStorage
-    if (nowShowingMine) {
-      localStorage.setItem(STORAGE_KEY, "0"); // switching to "all tasks"
-    } else {
-      localStorage.removeItem(STORAGE_KEY);   // switching to "my tasks" (default)
-    }
-    // Navigate to new URL
+  /** "me", "all", a person's id or "sub:<TEAM>" */
+  function show(choice: string) {
     const params = new URLSearchParams(searchParams.toString());
-    if (nowShowingMine) {
+    params.delete("who");
+    params.delete("mine");
+    if (choice === "all") {
+      writeStore(STORAGE_KEY, "0");
       params.set("mine", "0");
+    } else if (choice === "me") {
+      writeStore(STORAGE_KEY, null);
     } else {
-      params.delete("mine");
+      // Someone else's (not remembered: next time it's Mine or All again)
+      params.set("who", choice);
     }
     const qs = params.toString();
     router.push(`${pathname}${qs ? `?${qs}` : ""}`);
   }
+
+  function toggleScrum() {
+    const on = !scrum;
+    setScrum(on);
+    writeStore(SCRUM_KEY, on ? "1" : null);
+    // Turning it off while looking at someone else's: back to Mine or All
+    if (!on && who) show(readStore(STORAGE_KEY) === "0" ? "all" : "me");
+  }
+
+  const pickerValue = who ?? (showMineOnly ? "me" : "all");
+  // A link to someone who has left the team: still shown, by its id
+  const known = !who || who.startsWith("sub:") || people.some((p) => p.id === who);
 
   return (
     <div className="flex items-center justify-between gap-2 border-b border-(--color-border)">
@@ -115,25 +141,66 @@ export function TasksTabBar() {
         })}
       </div>
 
-      {/* My tasks / All tasks toggle — persisted in localStorage */}
-      <div className="flex shrink-0 items-center py-1 pr-1">
+      <div className="flex shrink-0 items-center gap-2 py-1 pr-1">
+        {/* Scrum view: pick anyone's tasks (remembered on this device) */}
         <button
-          onClick={handleToggle}
-          title={showMineOnly ? `Showing my ${noun} — click to show all` : `Showing all ${noun} — click to show mine only`}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all border",
-            showMineOnly
-              ? "border-(--color-primary) text-(--color-primary) bg-(--color-primary)/10"
-              : "border-(--color-border) text-(--color-text-secondary) hover:border-(--color-border-strong) hover:text-(--color-text-primary)"
-          )}
+          type="button"
+          role="switch"
+          aria-checked={scrum}
+          onClick={toggleScrum}
+          title={scrum ? "Scrum view is on — turn off to go back to Mine / All" : "Scrum view: pick anyone's or any sub-team's tasks"}
+          className="flex items-center gap-1.5 rounded-md px-1 py-1 text-xs font-medium text-(--color-text-secondary) hover:text-(--color-text-primary)"
         >
-          {showMineOnly
-            ? <PersonIcon className="shrink-0" />
-            : <PeopleIcon className="shrink-0" />}
-          {/* Phones: just "Mine" / "All", so four tabs fit */}
-          <span className="sm:hidden">{showMineOnly ? "Mine" : "All"}</span>
-          <span className="hidden sm:inline">{showMineOnly ? `My ${noun}` : `All ${noun}`}</span>
+          <span className={cn("relative block h-4 w-7 rounded-full transition-colors", scrum ? "bg-(--color-primary)" : "bg-(--color-border-strong)")}>
+            <span className={cn("absolute left-0 top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform", scrum ? "translate-x-3.5" : "translate-x-0.5")} />
+          </span>
+          Scrum
         </button>
+
+        {scrum ? (
+          <select
+            value={pickerValue}
+            onChange={(e) => show(e.target.value)}
+            aria-label={`Whose ${noun}`}
+            className={cn(
+              "max-w-[9.5rem] sm:max-w-[14rem] rounded-md border px-2 py-1.5 text-xs font-semibold bg-(--color-surface)",
+              pickerValue === "all"
+                ? "border-(--color-border) text-(--color-text-primary)"
+                : "border-(--color-primary) text-(--color-primary)"
+            )}
+          >
+            <option value="me">My {noun}</option>
+            <option value="all">All {noun}</option>
+            {!known && <option value={who!}>Someone not on the team</option>}
+            {people.length > 0 && (
+              <optgroup label="People">
+                {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="Sub-teams">
+              {SUBTEAM_OPTIONS.map((o) => <option key={o.value} value={`sub:${o.value}`}>{o.label}</option>)}
+            </optgroup>
+          </select>
+        ) : (
+          /* My tasks / All tasks toggle — persisted in localStorage */
+          <button
+            onClick={() => show(showMineOnly ? "all" : "me")}
+            title={showMineOnly ? `Showing my ${noun} — click to show all` : `Showing all ${noun} — click to show mine only`}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-all border",
+              showMineOnly
+                ? "border-(--color-primary) text-(--color-primary) bg-(--color-primary)/10"
+                : "border-(--color-border) text-(--color-text-secondary) hover:border-(--color-border-strong) hover:text-(--color-text-primary)"
+            )}
+          >
+            {showMineOnly
+              ? <PersonIcon className="shrink-0" />
+              : <PeopleIcon className="shrink-0" />}
+            {/* Phones: just "Mine" / "All", so four tabs fit */}
+            <span className="sm:hidden">{showMineOnly ? "Mine" : "All"}</span>
+            <span className="hidden sm:inline">{showMineOnly ? `My ${noun}` : `All ${noun}`}</span>
+          </button>
+        )}
       </div>
     </div>
   );

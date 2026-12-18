@@ -92,6 +92,7 @@ export default function HelpPage() {
         <p><b>Present on TV</b> (top of Tasks or Gantt) shows the board and an 11-day timeline — today on the left, the next 10 days to the right — laid out for a 16:9 TV. Open it on the shop TV&apos;s browser and leave it running: it switches between the two every 20 seconds, picks up changes every minute and rolls forward each day. Move the mouse for the controls: pause, Board only, Timeline only, full screen (or press P, F and the arrow keys).</p>
         <ul className="list">
           <li><b>My tasks / All tasks</b> switches between tasks assigned to you and the whole team. Your choice is remembered.</li>
+          <li><b>Scrum</b> (the switch next to it) swaps the button for a picker: your tasks, everyone's, any one person's or a sub-team's — handy for going round the room at a stand-up. It stays on for this device until you turn it off.</li>
           <li>Filter by sub-team, priority, assignee or due date (next 7, 14 or 30 days, or a custom range).</li>
           <li>Tap a task to edit it, assign people, add prerequisites or change its status.</li>
           <li>A task with prerequisites can be scheduled <b>After prerequisites</b> instead of having its own dates: say how many days it takes and how long after the last prerequisite is due it starts. Its dates are worked out — and when a prerequisite moves, it moves too, along with everything scheduled after it. Milestones just need the gap.</li>

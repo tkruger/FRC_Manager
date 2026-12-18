@@ -14,15 +14,16 @@ import { KanbanView } from "./KanbanView";
 import { ListView } from "./ListView";
 import { SeasonProgressBar } from "./SeasonProgressBar";
 import { PageHeader } from "@/components/PageHeader";
+import { parseWho, scrumPeople, whoTaskWhere } from "@/lib/tasks/who";
 
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; mine?: string; task?: string }>;
+  searchParams: Promise<{ view?: string; mine?: string; who?: string; task?: string }>;
 }) {
   // ?task=<id> opens that task's card (links to /tasks/<id> land here)
-  const { view = "kanban", mine, task: openTaskId } = await searchParams;
-  const showMineOnly = mine !== "0";
+  const { view = "kanban", mine, who: whoParam, task: openTaskId } = await searchParams;
+  const who = parseWho(mine, whoParam);
   const session = await auth();
   if (!session?.user?.teamId) redirect("/dashboard");
 
@@ -81,13 +82,13 @@ export default async function SchedulePage({
     where: {
       seasonId: activeSeason.id,
       ...(activeRobotId ? { OR: [{ robotId: activeRobotId }, { robotId: null }] } : {}),
-      ...(showMineOnly ? { assignees: { some: { id: session.user.id } } } : {}),
+      ...whoTaskWhere(who, session.user.id),
     },
     include: taskInclude,
     orderBy: [{ priority: "asc" }, { dueDate: "asc" }],
   });
 
-  const [allMembers, allRobots, openProjects] = await Promise.all([
+  const [allMembers, allRobots, openProjects, people] = await Promise.all([
     prisma.user.findMany({
       where: { teamId: session.user.teamId, status: "ACTIVE" },
       select: { id: true, name: true },
@@ -103,6 +104,7 @@ export default async function SchedulePage({
       select:  { id: true, name: true, dueDate: true, subTeam: true, robotId: true, health: true },
       orderBy: [{ dueDate: "asc" }, { name: "asc" }],
     }),
+    scrumPeople(session.user.teamId),
   ]);
   const projectOptions = openProjects.map((p) => ({
     id: p.id, name: p.name, dueDate: p.dueDate.toISOString(), subTeam: p.subTeam, robotId: p.robotId,
@@ -209,7 +211,7 @@ export default async function SchedulePage({
       />
 
       {/* Tab bar */}
-      <TasksTabBar />
+      <TasksTabBar people={people} />
 
       {/* View content — "overdue" goes by the team's calendar day */}
       <TodayProvider todayKey={teamDay(activeSeason.team.timezone).key}>
