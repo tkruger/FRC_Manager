@@ -1,7 +1,7 @@
 // Browser-side web push helpers, shared by the first-run prompt and Settings → Notifications.
 // Only call these from client components (they use window/navigator).
 
-import { savePushSubscriptionAction } from "@/app/actions/notification-settings";
+import { removePushSubscriptionAction, savePushSubscriptionAction } from "@/app/actions/notification-settings";
 
 export type PushSupport =
   | "supported"
@@ -40,6 +40,22 @@ export async function hasSubscription(): Promise<boolean> {
   if (pushSupport() !== "supported") return false;
   const reg = await getRegistration();
   return !!(await reg.pushManager.getSubscription());
+}
+
+/**
+ * Signing out: this device stops getting the person's notifications (on a shared computer, the next
+ * person would see them). Best effort, and never holds up signing out for long.
+ */
+export async function forgetThisDevice(): Promise<void> {
+  const forget = async () => {
+    if (!("serviceWorker" in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager?.getSubscription();
+    if (!sub) return;
+    await removePushSubscriptionAction(sub.endpoint);
+    await sub.unsubscribe();
+  };
+  await Promise.race([forget().catch(() => {}), new Promise<void>((r) => setTimeout(r, 2500))]);
 }
 
 export type EnableResult = "enabled" | "denied" | "dismissed";

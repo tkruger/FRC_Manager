@@ -38,6 +38,8 @@ export async function discordRequest(
 ): Promise<any> {
   const token = process.env.DISCORD_BOT_TOKEN;
   if (!token) throw new Error("DISCORD_BOT_TOKEN not set");
+  // IDs people typed go into these addresses: never let one lead somewhere else in Discord's API
+  if (!/^(\/[\w@-]+)+$/.test(endpoint)) throw new Error("That isn't a Discord ID.");
 
   const res = await fetch(`${DISCORD_API}${endpoint}`, {
     ...options,

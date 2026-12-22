@@ -20,6 +20,7 @@ import { sendEmail, escapeHtml } from "@/lib/email";
 import { parseInviteList } from "@/lib/invite-list";
 import { fullNameSchema } from "@/lib/names";
 import { linkNewMember } from "@/lib/parents";
+import { channelProblem } from "@/lib/discord-ownership";
 import { sendChannelMessage, embed, COLORS, explainDiscordError } from "@/lib/discord";
 import {
   canInvite, checkInviteRoles, newInviteToken, inviteUrl, daysFromNow, findUsableInvite, claimInvite, inviteAddressProblem,
@@ -134,12 +135,15 @@ export async function postDiscordInviteAction(channelId: string, pickedRoles: st
   if (!roleCheck.ok) return { success: false, error: roleCheck.error };
   if (!/^\d{5,25}$/.test(channelId)) return { success: false, error: "Pick a channel." };
 
-  const [config, team] = await Promise.all([
-    prisma.discordConfig.findFirst({ where: { teamId, active: true }, select: { id: true } }),
+  const [configs, team] = await Promise.all([
+    prisma.discordConfig.findMany({ where: { teamId, active: true }, select: { guildId: true } }),
     prisma.team.findUnique({ where: { id: teamId }, select: { teamNumber: true, name: true } }),
   ]);
-  if (!config) return { success: false, error: "Connect your Discord server first (Settings → Discord)." };
+  if (!configs.length) return { success: false, error: "Connect your Discord server first (Settings → Discord)." };
   if (!team) return { success: false, error: "Team not found." };
+  // The bot is in other teams' servers too
+  const problem = await channelProblem(configs.map((c) => c.guildId), [channelId]);
+  if (problem) return { success: false, error: problem };
 
   const invite = await prisma.invite.create({
     data: { teamId, kind: "LINK", roles: roleCheck.roles, token: newInviteToken(), invitedById: session.user.id, postedTo: channelId, expiresAt: daysFromNow(LINK_INVITE_DAYS) },
@@ -201,8 +205,6 @@ export async function acceptInviteWithNewAccountAction(token: string, input: unk
   const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
   if (existing) return { success: false, error: "There's already an account with that email — sign in instead, then open the invite again." };
 
-  // An emailed invite's token reached this address, so the address is confirmed
-  const emailed = usable.invite.kind === "EMAIL" && !!usable.invite.email;
   const hashed = await bcrypt.hash(password, 12);
   // Claimed in the same transaction, so an emailed invite can't make two accounts
   const created = await prisma.$transaction(async (tx) => {
@@ -211,7 +213,9 @@ export async function acceptInviteWithNewAccountAction(token: string, input: unk
       select: { id: true },
       data: {
         name, email,
-        emailVerified: emailed ? new Date() : null,
+        // Not confirmed yet: whoever sent the invite can see its link too, so having it doesn't prove the
+        // address is theirs (Google and Discord sign-ins only join an account whose address is confirmed)
+        emailVerified: null,
         password:   hashed,
         teamId:     usable.team.id,
         status:     "ACTIVE",
@@ -226,7 +230,7 @@ export async function acceptInviteWithNewAccountAction(token: string, input: unk
   if (!created) return { success: false, error: "This invite has already been used. Sign in instead, or ask your team for a new one." };
   await linkNewMember(usable.team.id, created.id);
   revalidatePath("/settings/members");
-  if (!emailed) after(() => sendVerificationEmail(created.id).then(() => undefined));
+  after(() => sendVerificationEmail(created.id).then(() => undefined));
 
   try {
     await signIn("credentials", { email, password, redirect: false });

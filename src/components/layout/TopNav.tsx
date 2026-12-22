@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { forgetThisDevice } from "@/lib/push-client";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { cn } from "@/lib/utils";
@@ -473,7 +474,7 @@ function UserMenu({ user, canManageTeam, canManageDiscord, canManageEmail = fals
           <div className="border-t border-(--color-border) mt-1 pt-1">
             <button
               role="menuitem"
-              onClick={() => signOut({ callbackUrl: "/login" })}
+              onClick={async () => { await forgetThisDevice(); await signOut({ callbackUrl: "/login" }); }}
               className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-(--color-danger) hover:bg-(--color-surface-overlay) transition-colors"
             >
               <SignOutIcon className="w-4 h-4" />

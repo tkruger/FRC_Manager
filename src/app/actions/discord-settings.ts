@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { DISCORD_ADMIN_ROLES } from "@/lib/rbac";
 import type { DiscordAudience } from "@/generated/prisma";
 import { explainDiscordError } from "@/lib/discord";
+import { channelProblem, serverProblem } from "@/lib/discord-ownership";
 import { ActionError, userMessage } from "@/lib/action-error";
 import { plainArgs } from "@/lib/action-args";
 
@@ -71,6 +72,14 @@ export async function saveDiscordConfigAction(
   const other = await prisma.discordConfig.findFirst({ where: { teamId, guildId: d.guildId, active: true, audience: { not: audience } } });
   if (other) return { success: false, error: `That server is already connected as the ${other.audience === "PARENT" ? "parent" : "student"} server. Use a different server for each.` };
 
+  // The bot is shared by every team: only a server this person manages, and channels in it
+  const problem = await serverProblem(d.guildId, teamId, session.user.id)
+    ?? await channelProblem([d.guildId], [
+      d.channelBuildAlerts, d.channelOrders, d.channelInventory, d.channelTasks, d.channelSafety, d.channelGeneral,
+      d.channelMilestones, d.channelVolunteers, d.channelAnnouncements, d.dailySummaryChannel,
+    ]);
+  if (problem) return { success: false, error: problem };
+
   await prisma.discordConfig.upsert({
     where:  { teamId_audience: { teamId, audience } },
     create: { teamId, audience, ...d, active: true },
@@ -104,6 +113,40 @@ export async function revokeDiscordLinkAction(linkId: string): Promise<{ success
     data:  { revokedAt: new Date() },
   });
   if (revoked.count === 0) return { success: false };
+  revalidatePath("/settings/discord");
+  return { success: true };
+}
+
+// ── Linking your own account (/link) ─────────────────────────────────────────
+
+/** Connect the Discord account that ran /link to the person signed in, once they've said it's theirs */
+export async function linkDiscordAccountAction(token: string): Promise<{ success: true } | { success: false; error: string }> {
+  plainArgs(token);
+  const session = await auth();
+  if (!session?.user?.teamId) return { success: false, error: "Sign in first." };
+  const EXPIRED = { success: false as const, error: "This link has expired or was already used. Run /link in Discord again." };
+  const record = await prisma.discordLinkToken.findUnique({ where: { token } });
+  if (!record || record.used || record.expiresAt < new Date()) return EXPIRED;
+  let info: { discordUserId?: string; discordUsername?: string; teamId?: string };
+  try { info = JSON.parse(record.userId); } catch { return EXPIRED; }
+  if (!info.discordUserId || info.teamId !== session.user.teamId) return { success: false, error: "This link is for a different team." };
+  const discordUserId = info.discordUserId, userId = session.user.id;
+
+  const linked = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.discordLinkToken.updateMany({ where: { id: record.id, used: false }, data: { used: true } });
+    if (!count) return "used" as const;
+    if (await tx.discordLink.findFirst({ where: { revokedAt: null, OR: [{ userId }, { discordUserId }] }, select: { id: true } })) return "taken" as const;
+    // Unlinked earlier: that row makes room for the new link
+    await tx.discordLink.deleteMany({ where: { revokedAt: { not: null }, OR: [{ userId }, { discordUserId }] } });
+    await tx.discordLink.create({ data: { userId, discordUserId, discordUsername: info.discordUsername ?? null } });
+    return "ok" as const;
+  });
+  if (linked === "used") return EXPIRED;
+  if (linked === "taken") return { success: false, error: "One of these accounts is already linked. Use /unlink in Discord first." };
+
+  // Confirm by DM (best effort)
+  const { sendDM } = await import("@/lib/discord");
+  await sendDM(discordUserId, `✅ Your Discord account is now linked to **${session.user.name}**. Type \`/help\` to see what you can do.`).catch(() => {});
   revalidatePath("/settings/discord");
   return { success: true };
 }

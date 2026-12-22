@@ -234,6 +234,9 @@ export async function acquireItemAction(
   if (!parsed.success) return { success: false, error: "Invalid quantity." };
 
   const d = parsed.data;
+  if (d.robotId && !await prisma.robot.findFirst({ where: { id: d.robotId, season: { teamId: session.user.teamId } }, select: { id: true } })) {
+    return { success: false, error: "Robot not found." };
+  }
 
   // Decrement base stock
   const newStock = item.currentStock - d.quantity;

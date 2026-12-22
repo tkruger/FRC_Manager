@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Security**: a review of every page, export and action for anything that could cross from one team to another
+  - **Discord servers belong to one team**: the bot is shared by every team, so connecting a server now takes someone who manages it on Discord (with their own Discord account connected in Profile), a server another team uses can't be connected, and a team can only post in its own servers' channels. Servers already connected keep working
+  - **`/link` asks before linking**: opening the address no longer links by itself, so nobody can get their Discord account linked to yours by sending you theirs. Linking again after `/unlink` works now
+  - Taking stock for a robot checks the robot is the team's
+  - An account made from an emailed invite confirms its address like any other (the invite's link alone doesn't prove it)
+  - Signing out stops that device's push notifications, so the next person on a shared computer doesn't get them; turn them on again after signing in
+  - Updated packages with published security fixes
 ## 1.26.0 — 2026-12-18
 
 - **Scrum view on Tasks**: a **Scrum** switch next to My tasks / All tasks swaps that button for a picker — mine, everyone's, any one person's or a sub-team's — on Kanban, List, Gantt and Projects, for going round the room at a stand-up. Off by default; once turned on it stays on for that device

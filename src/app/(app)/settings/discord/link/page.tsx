@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { LinkDiscordButton } from "./LinkDiscordButton";
 
 export default async function DiscordLinkPage({
   searchParams,
@@ -12,7 +13,7 @@ export default async function DiscordLinkPage({
   const { token } = await searchParams;
   const session   = await auth();
 
-  if (!session) redirect(`/login?callbackUrl=/settings/discord/link?token=${token}`);
+  if (!session) redirect(`/login?callbackUrl=${encodeURIComponent(`/settings/discord/link?token=${token ?? ""}`)}`);
 
   if (!token) {
     return (
@@ -85,42 +86,19 @@ export default async function DiscordLinkPage({
     );
   }
 
-  // Create the link
-  await prisma.$transaction([
-    prisma.discordLink.create({
-      data: {
-        userId:          session.user.id,
-        discordUserId:   discordInfo.discordUserId,
-        discordUsername: discordInfo.discordUsername,
-      },
-    }),
-    prisma.discordLinkToken.update({
-      where: { id: record.id },
-      data:  { used: true },
-    }),
-  ]);
-
-  // Try to confirm via DM (best effort)
-  try {
-    const { sendDM } = await import("@/lib/discord");
-    await sendDM(
-      discordInfo.discordUserId,
-      `✅ Your Discord account is now linked to **${session.user.name}**. Type \`/help\` to see what you can do.`
-    );
-  } catch {
-    // DM failed — link is still created
-  }
-
+  // Never linked just by opening the address: someone could send a teammate their own link, and their
+  // Discord account would then act as that teammate
   return (
     <div className="max-w-md mx-auto px-4 py-16 text-center space-y-6">
-      <div className="text-5xl">✅</div>
-      <h1 className="text-h1 text-(--color-text-primary)">Discord linked!</h1>
+      <h1 className="text-h1 text-(--color-text-primary)">Link this Discord account?</h1>
       <p className="text-body text-(--color-text-secondary)">
-        Your Discord account <strong>@{discordInfo.discordUsername}</strong> is now linked to{" "}
-        <strong>{session.user.name}</strong>. Head back to Discord and run{" "}
-        <code>/help</code> to see available commands.
+        Discord account <strong className="text-(--color-text-primary)">@{discordInfo.discordUsername}</strong> will act as{" "}
+        <strong className="text-(--color-text-primary)">{session.user.name}</strong> in your team&apos;s Discord — with everything you can do.
       </p>
-      <Link href="/dashboard"><Button>Go to dashboard</Button></Link>
+      <p className="text-small text-(--color-text-secondary)">
+        Only continue if @{discordInfo.discordUsername} is you, and you ran <code>/link</code> yourself. If someone sent you this address, close it.
+      </p>
+      <LinkDiscordButton token={token} username={discordInfo.discordUsername} />
     </div>
   );
 }

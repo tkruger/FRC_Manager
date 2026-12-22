@@ -190,6 +190,7 @@ export default function IntegrationGuidePage() {
           <li>Invite the bot to the server: <b>OAuth2 → URL Generator</b> → scopes <b>bot</b> and <b>applications.commands</b>, permissions <b>Send Messages</b>, <b>Embed Links</b> and <b>Read Message History</b> → open the link.</li>
           <li>In Discord, turn on <b>Developer Mode</b> (User Settings → Advanced). Right-click the server → <b>Copy Server ID</b>; right-click each channel → <b>Copy Channel ID</b>.</li>
           <li>Settings → Integrations → <b>Discord</b>: paste the Server ID and the channel IDs (build alerts, orders, announcements, volunteers…) for the <b>student</b> server, and optionally a separate <b>parent</b> server. Save, then <b>Test</b>.</li>
+          <li>To connect a new server, first connect your own Discord account in Settings → Profile. You need <b>Manage Server</b> in that server, each server belongs to one team, and only its own channels can be used.</li>
           <li>Members link their accounts with <code>/link</code> in Discord.</li>
         </Steps>
       </Section>
