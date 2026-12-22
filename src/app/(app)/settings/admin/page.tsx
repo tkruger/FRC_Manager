@@ -48,7 +48,10 @@ export default async function AdminPage() {
           <Link href="/settings/profile" className="hover:text-(--color-primary)">Settings</Link>
           <span className="mx-2">›</span>Team approvals
         </nav>
-        <PageTitle>Team approvals</PageTitle>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PageTitle>Team approvals</PageTitle>
+          <Link href="/settings/admin/stats" className="text-sm font-medium text-(--color-secondary) hover:underline">Team statistics →</Link>
+        </div>
         <p className="text-body text-(--color-text-secondary) mt-1">
           Teams new to FRC Manager wait here until a super admin approves them. Approving makes the person who
           registered the team its Head Mentor; they approve everyone else on their team.

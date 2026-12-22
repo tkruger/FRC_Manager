@@ -17,7 +17,7 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** Where each photo's bytes come from: the database, or an older Vercel Blob upload */
-type PhotoSource = { kind: "stored"; id: string } | { kind: "blob"; url: string };
+export type PhotoSource = { kind: "stored"; id: string } | { kind: "blob"; url: string };
 
 /** The rows, with each photo address swapped for a key; and where to read each key's photo */
 export async function loadExport(db: Db, teamId: string): Promise<{ data: TransferData; sources: Map<string, PhotoSource> }> {
@@ -113,6 +113,9 @@ export async function loadExport(db: Db, teamId: string): Promise<{ data: Transf
   return { data, sources };
 }
 
+/** Another file for the zip (the full team export: team-export.ts) */
+export interface ExtraFile { path: string; text?: string; bytes?: Uint8Array }
+
 /** How many stored photos are read from the database at a time (each can be a few MB) */
 const PHOTO_BATCH = 10;
 
@@ -121,7 +124,7 @@ const PHOTO_BATCH = 10;
  * data.json listing the ones that made it. A photo that can't be read is left out, and the
  * things showing it go without.
  */
-export function exportZipStream(db: Db, teamId: string, data: TransferData, sources: Map<string, PhotoSource>): ReadableStream<Uint8Array> {
+export function exportZipStream(db: Db, teamId: string, data: TransferData, sources: Map<string, PhotoSource>, extras?: () => AsyncIterable<ExtraFile>): ReadableStream<Uint8Array> {
   const queue: Uint8Array[] = [];
   let finished = false;
   let failed: Error | null = null;
@@ -147,6 +150,12 @@ export function exportZipStream(db: Db, teamId: string, data: TransferData, sour
   };
 
   async function* steps() {
+    if (extras) for await (const x of extras()) {
+      const f = x.text !== undefined ? new ZipDeflate(x.path, { level: 6 }) : new ZipPassThrough(x.path);
+      zip.add(f);
+      f.push(x.text !== undefined ? strToU8(x.text) : x.bytes ?? new Uint8Array(), true);
+      yield;
+    }
     const stored = [...sources].flatMap(([key, s]) => (s.kind === "stored" ? [{ key, id: s.id }] : []));
     for (let i = 0; i < stored.length; i += PHOTO_BATCH) {
       const batch = stored.slice(i, i + PHOTO_BATCH);

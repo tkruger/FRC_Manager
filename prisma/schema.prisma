@@ -116,6 +116,7 @@ model User {
   packSessionsStarted  PackSession[]       @relation("PackStartedBy")
   packEntries          PackEntry[]         @relation("PackedBy")
   authTokens           AuthToken[]
+  activeDays           UserActiveDay[]
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -291,6 +292,7 @@ model Team {
   inventorySubcategories InventorySubcategory[]
   toolGroups             ToolGroup[]
   toolSubcategories      ToolSubcategory[]
+  activeDays             UserActiveDay[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -2231,4 +2233,17 @@ model PlatformSetting {
   value       Json
   updatedAt   DateTime @updatedAt
   updatedById String?
+}
+
+/// One row per person per day they opened the app: only that they did, not what they looked at.
+/// For the super admins' team statistics (src/lib/platform-stats.ts); kept for 400 days
+model UserActiveDay {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId String
+  team   Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+
+  @@id([userId, day])
+  @@index([teamId, day])
 }

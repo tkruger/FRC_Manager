@@ -22,6 +22,7 @@ import { ViewOnlyBanner, ViewOnlyProvider } from "@/components/access/ViewOnly";
 import { isViewOnly } from "@/lib/access/read-only";
 import { canCoordinate, isCleared } from "@/lib/volunteers";
 import { isTestSite } from "@/lib/test-site";
+import { noteActiveToday } from "@/lib/active-days";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -41,6 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const tourAudience: TourAudience = roles.includes("HEAD_MENTOR") ? "head_mentor" : audienceOf(roles);
 
   if (session.user.teamId) {
+    noteActiveToday(session.user.id, session.user.teamId);
     const isAdmin = session.user.roles.some((r) => ["HEAD_MENTOR", "TEAM_LEADERSHIP"].includes(r));
 
     const [activeSeason, pendingCount, unreadCount, me, tour] = await Promise.all([

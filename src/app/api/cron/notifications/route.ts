@@ -9,6 +9,7 @@ import { pruneChangeLog } from "@/lib/audit/changes";
 import { postVolunteerDigests } from "@/lib/notify/discord-volunteers";
 import { sweepUnusedToolPhotos } from "@/lib/blob-cleanup";
 import { sweepUnusedStoredPhotos } from "@/lib/photos";
+import { pruneActiveDays } from "@/lib/active-days";
 import { checkPackages } from "@/lib/orders/packages";
 
 const DAY = 86_400_000;
@@ -36,6 +37,7 @@ export async function GET(request: Request) {
   // Housekeeping: expired rate-limit counters and one-time email links, and change history over a year old
   const [rateLimitsCleared, tokensCleared] = await Promise.all([pruneRateLimits(), pruneAuthTokens()]).catch(() => [0, 0]);
   const changesCleared = await pruneChangeLog(prisma).catch(() => 0);
+  await pruneActiveDays().catch(() => 0);
   // Receipts uploaded for an expense that was never submitted
   const receiptsCleared = await prisma.expenseReceipt.deleteMany({ where: { claimId: null, createdAt: { lt: new Date(Date.now() - 86_400_000) } } })
     .then((r) => r.count).catch(() => 0);

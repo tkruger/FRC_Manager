@@ -7,7 +7,7 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
   // Reached from What's new opened in the app: keep its ✕
   const fromApp = (await searchParams).from === "app";
   return (
-    <LegalPage title="Privacy Policy" updated="October 4, 2026" closable={fromApp}>
+    <LegalPage title="Privacy Policy" updated="December 22, 2026" closable={fromApp}>
       <p>
         FRC Manager is a team management app for FIRST Robotics Competition (FRC) teams, covering tasks, tools,
         inventory, orders, budgets, meetings and safety records. This policy explains what information the app
@@ -22,6 +22,7 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
         <li><b>Notification settings:</b> which notifications you want, your quiet hours and time zone, and — if you turn on push notifications — the push address and keys your browser gives us for each device.</li>
         <li><b>Discord, if you use it:</b> when you link your account, your Discord user ID and username. When anyone uses the bot, the command name, its options, whether it worked and when, kept as a log for the team. Team leaders also store the server and channel IDs the bot posts to.</li>
         <li><b>Technical data:</b> a sign-in cookie that keeps you logged in, and preferences stored in your browser (such as light or dark mode and the selected robot). Our hosting provider keeps standard server logs, which include IP addresses and browser details.</li>
+        <li><b>That you used the app:</b> which days you opened it (not what you looked at), kept for about a year. FRC Manager&apos;s admins see how many people on each team use it and how much each team has in it, as totals.</li>
       </ul>
 
       <h2>How we use it</h2>

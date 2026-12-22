@@ -14,7 +14,7 @@ import { hiddenForViewOnly, isViewOnly } from "@/lib/access/read-only";
 import { audienceOf, MOBILE_TABS_BY_AUDIENCE } from "@/lib/audience";
 import { FeedbackLink } from "@/components/feedback/Feedback";
 import { startTour } from "@/components/tour/AppTour";
-import { Compass, House, Luggage, Megaphone } from "lucide-react";
+import { Compass, House, Luggage, Download, Megaphone } from "lucide-react";
 
 const MODULE_TABS = [
   { label: "Home",        href: "/dashboard",   icon: HomeIcon,        exact: true },
@@ -431,6 +431,13 @@ function UserMenu({ user, canManageTeam, canManageDiscord, canManageEmail = fals
               className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-(--color-text-primary) hover:bg-(--color-surface-overlay) transition-colors">
               <Megaphone className="w-4 h-4 text-(--color-text-secondary)" aria-hidden strokeWidth={1.75} />
               Broadcast message
+            </Link>
+          )}
+          {canBroadcast && (
+            <Link href="/settings/export" role="menuitem" onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-(--color-text-primary) hover:bg-(--color-surface-overlay) transition-colors">
+              <Download className="w-4 h-4 text-(--color-text-secondary)" aria-hidden strokeWidth={1.75} />
+              Download team data
             </Link>
           )}
           {canManageTemplates && (
