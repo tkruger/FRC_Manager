@@ -12,6 +12,12 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.28", date: "December 2026", title: "Getting started for new teams",
+    items: [
+      <>Head Mentors of a new team get a <b>Getting started</b> checklist: what to set up, in the order that works — your season first — with why each step matters. Steps tick themselves off, and Home shows what&apos;s next until you&apos;re done or dismiss it.</>,
+    ],
+  },
+  {
     version: "1.27", date: "December 2026", title: "Download your team's data",
     items: [
       <>Head Mentors can <b>download everything the team has</b> as one zip, from the menu under your picture: spreadsheets of every season&apos;s records, photos and receipts. Once a day.</>,
