@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { headMentor } from "@/lib/data-transfer/access";
 import { exportZipStream } from "@/lib/data-transfer/export-server";
 import { loadTeamExport } from "@/lib/data-transfer/team-export";
-import { rateLimit } from "@/lib/security/rate-limit";
+import { clearRateLimit, rateLimit } from "@/lib/security/rate-limit";
 
 // Everything the team has, as a zip: spreadsheets, photos and receipts (Settings → Download team data).
 // Head Mentors only.
@@ -16,11 +16,14 @@ export async function GET() {
   const hm = await headMentor();
   if (!hm) return new Response("Not found", { status: 404 });
   const text = { "Content-Type": "text/plain; charset=utf-8" };
-  if (!await rateLimit(`team-export:${hm.teamId}`, 10, 24 * 60 * 60)) {
-    return new Response("Your team's data was downloaded 10 times in the last day. Try again tomorrow.", { status: 429, headers: text });
+  // Once a day for the whole team
+  const limit = `team-export:${hm.teamId}`;
+  if (!await rateLimit(limit, 1, 24 * 60 * 60)) {
+    return new Response("Your team's data was already downloaded in the last 24 hours. Try again tomorrow.", { status: 429, headers: text });
   }
 
-  const { data, sources, files } = await loadTeamExport(prisma, hm.teamId);
+  // One that failed before it started doesn't use up the day's download
+  const { data, sources, files } = await loadTeamExport(prisma, hm.teamId).catch(async (e) => { await clearRateLimit(limit); throw e; });
   console.info(`[team-export] team ${data.team.number} by ${hm.userId}: ${sources.size} photos`);
   return new Response(exportZipStream(prisma, hm.teamId, data, sources, files), {
     headers: {

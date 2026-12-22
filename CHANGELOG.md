@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Download team data** (Head Mentors, in the account menu): everything the team has as one zip — a spreadsheet for each kind of record across every season, all tool and inventory photos, and expense receipts. Passwords, keys and invite links are left out. The same zip can be imported on the test site (tools, locations, pack list and inventory)
+## 1.27.0 — 2026-12-22
+
+- **Download team data** (Head Mentors, in the account menu): everything the team has as one zip — a spreadsheet for each kind of record across every season, all tool and inventory photos, and expense receipts. Passwords, keys and invite links are left out. Once a day per team. The same zip can be imported on the test site (tools, locations, pack list and inventory)
 - **Team statistics** (super admins, from Team approvals): how many of each kind of record every team has and how much each uses the app — active people, actions over time, and teams compared per person as well as in total, for the last 7, 30 or 90 days or year, with a page for each team. Totals only, never a team's own data
   - To count people who mostly read, the app now notes which days each person opened it (only that; kept about a year). The Privacy Policy says so
 - **Security**: a review of every page, export and action for anything that could cross from one team to another

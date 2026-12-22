@@ -30,7 +30,7 @@ export default async function ExportTeamDataPage() {
           somewhere only the people who need it can open. Passwords and integration keys aren&apos;t included.
         </p>
         <DownloadTeamData />
-        <p className="text-small text-(--color-text-secondary)">Best on a computer. With lots of photos it can take a minute or two. Up to 10 downloads a day.</p>
+        <p className="text-small text-(--color-text-secondary)">Best on a computer. With lots of photos it can take a minute or two. Your team can download it once a day.</p>
       </section>
     </div>
   );

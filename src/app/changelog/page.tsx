@@ -12,6 +12,15 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.27", date: "December 2026", title: "Download your team's data",
+    items: [
+      <>Head Mentors can <b>download everything the team has</b> as one zip, from the menu under your picture: spreadsheets of every season&apos;s records, photos and receipts. Once a day.</>,
+      <><b>Security improvements</b> after a full review. Connecting a Discord server now takes someone who manages it (servers already connected keep working), and linking your Discord account asks you to confirm.</>,
+      <>Signing out now stops notifications on that device, so turn them on again after you sign back in.</>,
+      <>The app now notes which days you used it, so FRC Manager&apos;s admins can see totals of how much each team uses it. The <Link href="/privacy">Privacy Policy</Link> has the details.</>,
+    ],
+  },
+  {
     version: "1.26", date: "December 2026", title: "Packing, tool groups and projects",
     items: [
       <>A new <b>Packing</b> tab for getting to competitions: set up your <b>toolboxes, drawers, totes and part boxes</b>, each with its own QR code, plan what lives in each one, pack for an event drawer by drawer, and <b>print a checklist</b> laid out like your toolboxes.</>,
