@@ -20,6 +20,8 @@ import { HEALTH_CONFIG } from "@/lib/projects";
 import { HealthDot } from "@/components/projects/Health";
 import { openPackingSessions } from "@/lib/packing-server";
 import { PackingBanner } from "../packing/PackingBanner";
+import { loadSetup } from "@/lib/getting-started";
+import { SetupBanner } from "../getting-started/SetupBanner";
 
 const MODULES = [
   { title: "Volunteers",    href: "/volunteers",      desc: "Sign up to help at meetings", color: "#DB2777",          icon: "🙋" },
@@ -61,6 +63,10 @@ export default async function DashboardPage() {
         },
       })
     : null;
+
+  // Head Mentors of a new team: what's left to set up, until it's done or they dismiss it
+  const setup = session?.user?.teamId && session.user.roles.includes("HEAD_MENTOR") ? await loadSetup(session.user.teamId, session.user.id) : null;
+  const setupNext = setup && setup.isNew && !setup.hidden ? setup.next : null;
 
   const now = new Date();
   // Counts down to what's next: the next season's start, kickoff, Week 0, each
@@ -272,11 +278,13 @@ export default async function DashboardPage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
+      {setup && setupNext && <SetupBanner done={setup.doneCount} total={setup.steps.length} next={setupNext.title} why={setupNext.why} />}
+
       {/* Waiting on you: a volunteer request to answer */}
       {topAsk && <ShiftAskCard ask={topAsk} more={asks.length - 1} />}
 
-      {/* Season banner — only shown when no active season */}
-      {!activeSeason && (
+      {/* Season banner — only when there's no active season (and the banner above isn't saying so already) */}
+      {!activeSeason && setupNext?.id !== "season" && (
         <div className="card border-l-4 border-l-(--color-warning)">
           <p className="text-sm font-medium text-(--color-text-primary)">No active season configured</p>
           <p className="text-small text-(--color-text-secondary) mt-1">

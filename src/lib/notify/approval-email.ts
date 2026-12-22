@@ -15,13 +15,13 @@ export async function sendApprovalEmail(userId: string, opts: { newTeam?: boolea
     });
     if (!user?.team || user.email.endsWith(".invalid")) return;
 
-    const url   = `${appUrl()}/login`;
+    const url   = `${appUrl()}/login${opts.newTeam ? "?callbackUrl=/getting-started" : ""}`;
     const team  = `Team ${user.team.teamNumber}`;
     const roles = user.roles.map((r) => ROLE_LABELS[r.role]).join(", ") || "Team Member";
     const first = user.name.split(" ")[0] || user.name;
 
     const intro = opts.newTeam
-      ? `${team} (${user.team.name}) is approved on FRC Manager, and you're its Head Mentor. Sign in to set up your season and invite your team.`
+      ? `${team} (${user.team.name}) is approved on FRC Manager, and you're its Head Mentor. Sign in and the Getting started page walks you through it: set up your season first, then add your robot and competitions and invite your team.`
       : `You've been approved to join ${team} (${user.team.name}) on FRC Manager as ${roles}.`;
 
     // Welcomes come from the team (its own mail server, if set up); a new team's approval is the platform's

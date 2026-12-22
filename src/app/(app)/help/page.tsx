@@ -58,6 +58,9 @@ export default function HelpPage() {
       </nav>
 
       <Section id="getting-started" title="Getting started">
+        <H3>Head Mentors: setting up a new team</H3>
+        <p>Start with the <b>season</b>: tasks, meetings, robots, inventory, orders and the budget all belong to one, so those pages stay empty until it&apos;s there. Then the time zone, your robot and competitions, inviting people and giving them roles, a task template, the budget, and your tools and parts.</p>
+        <p><Link href="/getting-started" className="link">Open Getting started</Link> for the checklist, which ticks itself off as you go. It&apos;s also on Home for a new team until everything is done or you dismiss it.</p>
         <H3>Install it on your phone</H3>
         <Steps>
           <li><b>iPhone / iPad:</b> open the site in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open it from the home-screen icon — it runs full screen, like an app, and can send push notifications.</li>

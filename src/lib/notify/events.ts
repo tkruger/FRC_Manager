@@ -146,7 +146,7 @@ export function teamApproved(founderId: string, teamNumber: number) {
     topic: "account",
     type:  "ACCOUNT_APPROVED",
     title: `Team ${teamNumber} is approved`,
-    body:  "You're the team's Head Mentor — invite your team and approve them in Team members.",
-    url:   "/settings/members",
+    body:  "You're the team's Head Mentor. Start with your season — Getting started has the steps.",
+    url:   "/getting-started",
   }));
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Getting started for new teams** (Head Mentors): a page with the steps to set up a team in the order that works — season first, then the time zone, robot, competitions, inviting people, roles, a task template, the budget, and tools and parts — each saying why it matters and how, and ticking itself off. A banner on Home shows progress and the next step for a new team until it's all done or dismissed. The "your team is approved" email and notification lead there
+
 ## 1.27.0 — 2026-12-22
 
 - **Download team data** (Head Mentors, in the account menu): everything the team has as one zip — a spreadsheet for each kind of record across every season, all tool and inventory photos, and expense receipts. Passwords, keys and invite links are left out. Once a day per team. The same zip can be imported on the test site (tools, locations, pack list and inventory)
