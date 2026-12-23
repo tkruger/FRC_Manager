@@ -1,6 +1,7 @@
 import { auth, oauthProviders } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AccountSecurity } from "./AccountSecurity";
+import { TwoFactor } from "./TwoFactor";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { ProfileForm } from "./ProfileForm";
@@ -22,6 +23,7 @@ export default async function ProfilePage() {
     where:  { id: session.user.id },
     select: {
       name: true, email: true, emailVerified: true, password: true, accounts: { select: { provider: true } },
+      twoFactor: { select: { enabledAt: true } }, _count: { select: { twoFactorBackupCodes: true } },
       phone: true, volunteerClearedAt: true, volunteerClearedUntil: true, subTeams: true, parentOf: true, homeTeamOverdue: true,
       children: { select: { student: { select: { id: true, name: true } } }, orderBy: { student: { name: "asc" } } },
     },
@@ -74,6 +76,8 @@ export default async function ProfilePage() {
         providers={oauthProviders()}
         connected={me.accounts.map((a) => a.provider)}
       />
+
+      <TwoFactor on={!!me.twoFactor?.enabledAt} backupLeft={me._count.twoFactorBackupCodes} hasPassword={!!me.password} />
 
       <AppIconPicker current={appIcon} />
     </div>

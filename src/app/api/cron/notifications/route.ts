@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runReminders } from "@/lib/notify/scheduler";
 import { safeEqual } from "@/lib/security/crypto";
 import { pruneRateLimits } from "@/lib/security/rate-limit";
+import { pruneTwoFactorPasses } from "@/lib/security/two-factor";
 import { pruneAuthTokens } from "@/lib/security/auth-tokens";
 import { syncAllActiveSeasons } from "@/lib/season-active";
 import { prisma } from "@/lib/prisma";
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
   // Packages on their way (Track123): delivered ones tell everyone on their orders
   const packages = await checkPackages().catch((e) => { console.error("[cron] packages", e); return null; });
   // Housekeeping: expired rate-limit counters and one-time email links, and change history over a year old
-  const [rateLimitsCleared, tokensCleared] = await Promise.all([pruneRateLimits(), pruneAuthTokens()]).catch(() => [0, 0]);
+  const [rateLimitsCleared, tokensCleared] = await Promise.all([pruneRateLimits(), pruneAuthTokens(), pruneTwoFactorPasses()]).catch(() => [0, 0]);
   const changesCleared = await pruneChangeLog(prisma).catch(() => 0);
   await pruneActiveDays().catch(() => 0);
   // Receipts uploaded for an expense that was never submitted

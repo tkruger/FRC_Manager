@@ -1,6 +1,6 @@
 // Full auth — Node.js runtime only (API routes, server components).
 // Middleware uses auth.config.ts instead to avoid the Edge crypto restriction.
-import NextAuth, { CredentialsSignin } from "next-auth";
+import NextAuth, { CredentialsSignin, type Session } from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
@@ -12,6 +12,7 @@ import { withImpliedRoles } from "@/lib/rbac";
 import type { Role } from "@/generated/prisma";
 import { rateLimitAll, clearRateLimit } from "@/lib/security/rate-limit";
 import { ipFrom } from "@/lib/security/request";
+import { needsCode } from "@/lib/security/two-factor";
 
 /** Too many password attempts — the sign-in form shows a "wait a few minutes" message */
 class TooManyAttempts extends CredentialsSignin {
@@ -54,7 +55,7 @@ function databaseHost(): string {
   try { return new URL(process.env.DATABASE_URL ?? "").hostname || "(not set)"; } catch { return "(invalid URL)"; }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   ...authConfig,
   events: {
     linkAccount({ user, account, profile }) {
@@ -102,6 +103,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where:  { provider_providerAccountId: { provider: account.provider, providerAccountId: account.providerAccountId } },
           select: { id: true },
         });
+        // Auth.js would connect it to whoever the session cookie belongs to: not before their code is given
+        if (!linked && await pendingTwoFactor()) return "/two-factor";
         if (!linked && !(await auth())?.user?.id) {
           const existing = await prisma.user.findFirst({
             where:  { email: { equals: profile.email, mode: "insensitive" } },
@@ -123,14 +126,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         where:  { id: token.id as string },
         select: {
           status: true, teamId: true, isSuperAdmin: true, sessionVersion: true, roles: { select: { role: true } },
-          team: { select: { status: true } },
+          team: { select: { status: true } }, twoFactor: { select: { enabledAt: true } },
         },
       });
       if (!user || user.status === "SUSPENDED" || user.status === "DENIED") return null;
       // Password changes, resets and "sign out everywhere" bump sessionVersion: sessions
       // from before that stop working. (Sessions from before this check count as version 0.)
-      if (params.user) token.sv = user.sessionVersion;
+      if (params.user) { token.sv = user.sessionVersion; token.at = Date.now(); }
       else if ((token.sv ?? 0) !== user.sessionVersion) return null;
+      // Two-factor on and no code given yet, whichever way they signed in: the session carries nothing,
+      // and auth() below doesn't return it at all
+      token.twoFactorPending = !!user.twoFactor?.enabledAt && await needsCode(token.id as string, (token.at as number | undefined) ?? 0);
+      if (token.twoFactorPending) {
+        token.teamId = undefined;
+        token.roles = [];
+        token.isSuperAdmin = token.pendingTeam = false;
+        return token;
+      }
       // The team goes on the session only for an approved member of an approved team. Every API
       // route and server action scopes by session.user.teamId, so someone who has only asked to
       // join (or whose team is still waiting for approval) must not carry it: they'd be able to
@@ -213,3 +225,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/** The signed-in person's session. Null until they've given their two-factor code, if they have it on. */
+export async function auth(): Promise<Session | null> {
+  const session = await nextAuth.auth();
+  return session?.user?.twoFactorPending ? null : session;
+}
+
+/** The id of someone who has signed in but still has to give their two-factor code */
+export async function pendingTwoFactor(): Promise<string | null> {
+  const session = await nextAuth.auth();
+  return session?.user?.twoFactorPending ? session.user.id : null;
+}

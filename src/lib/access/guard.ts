@@ -20,7 +20,7 @@ const WRITES = new Set([
 /** What view-only accounts may still change: their own account and settings, volunteering,
  *  submitting expenses, and helping out — packing for competitions */
 const ALLOWED = new Set([
-  "User", "UserRole", "Account", "Session", "AuthToken", "RateLimit", "VerificationToken", "Invite",
+  "User", "UserRole", "Account", "Session", "AuthToken", "TwoFactor", "TwoFactorBackupCode", "TwoFactorPass", "RateLimit", "VerificationToken", "Invite",
   "Notification", "NotificationPreference", "PushSubscription", "ReminderLog",
   "DiscordLink", "DiscordLinkToken", "DiscordInteractionLog",
   "ChangeLog", "ActivityLog",

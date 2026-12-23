@@ -16,6 +16,8 @@ declare module "next-auth" {
       status?: string;
       /** Has asked to join a team (or their team awaits approval): show the waiting screen. teamId is unset until approved. */
       pendingTeam?: boolean;
+      /** Still has to give their two-factor code. auth() never returns such a session; see lib/auth.ts */
+      twoFactorPending?: boolean;
     };
   }
 }
@@ -31,5 +33,8 @@ declare module "next-auth/jwt" {
     pendingTeam?: boolean;
     /** The user's sessionVersion when this session started */
     sv?: number;
+    /** When this sign-in happened (ms) */
+    at?: number;
+    twoFactorPending?: boolean;
   }
 }

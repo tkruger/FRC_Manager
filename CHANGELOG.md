@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Two-factor authentication** (optional, in Profile): a code from an authenticator app when signing in, with a password, Google or Discord. Trust a device for 30 days, ten one-time backup codes, and an email when it's turned on, off or reset, or a backup code is used. Head Mentors can reset it for a member who lost their phone (Team members), and super admins for anyone (Team approvals). With it on, Download team data asks for a fresh code
+
 ## 1.28.0 — 2026-12-22
 
 - **Getting started for new teams** (Head Mentors): a page with the steps to set up a team in the order that works — season first, then the time zone, robot, competitions, inviting people, roles, a task template, the budget, and tools and parts — each saying why it matters and how, and ticking itself off. A banner on Home shows progress and the next step for a new team until it's all done or dismissed. The "your team is approved" email and notification lead there

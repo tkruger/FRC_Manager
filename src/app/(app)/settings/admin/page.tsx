@@ -10,6 +10,7 @@ import { TeamRequestEmailButton } from "./TeamRequestEmailButton";
 import { TeamRequestEmailSettings } from "./TeamRequestEmailSettings";
 import { DEFAULT_TEAM_REQUEST_EMAIL, TEAM_REQUEST_PLACEHOLDERS, getTeamRequestEmailSettings } from "@/lib/notify/team-request-email";
 import { SuperAdmins } from "./SuperAdmins";
+import { ResetTwoFactor } from "./ResetTwoFactor";
 
 /** Platform admin: approve teams that are new to FRC Manager, and manage super admins. */
 export default async function AdminPage() {
@@ -135,6 +136,8 @@ export default async function AdminPage() {
       )}
 
       <TeamRequestEmailSettings saved={emailSettings} defaults={DEFAULT_TEAM_REQUEST_EMAIL} placeholders={TEAM_REQUEST_PLACEHOLDERS} />
+
+      <ResetTwoFactor />
 
       <SuperAdmins
         currentUserId={session.user.id}

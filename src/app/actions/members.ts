@@ -230,6 +230,9 @@ export async function deleteMemberAction(userId: string): Promise<{ success: boo
       }
       await tx.userRole.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });
+      await tx.twoFactorPass.deleteMany({ where: { userId } });
+      await tx.twoFactorBackupCode.deleteMany({ where: { userId } });
+      await tx.twoFactor.deleteMany({ where: { userId } });
       await tx.session.deleteMany({ where: { userId } });
       await tx.pushSubscription.deleteMany({ where: { userId } });
       await tx.notificationPreference.deleteMany({ where: { userId } });

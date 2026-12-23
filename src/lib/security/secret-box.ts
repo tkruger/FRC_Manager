@@ -1,7 +1,8 @@
-// Encrypting secrets we must be able to read back (a team's mail server password). Server-only.
+// Encrypting secrets we must be able to read back (a team's mail server password, two-factor keys). Server-only.
 //
 // AES-256-GCM with a key derived from EMAIL_CONFIG_KEY, or AUTH_SECRET when that isn't set.
-// Changing the key makes stored secrets unreadable — teams then re-enter their password.
+// Changing the key makes stored secrets unreadable: teams then re-enter their password, and people with
+// two-factor on can only sign in with a backup code (or after a reset).
 
 import crypto from "crypto";
 

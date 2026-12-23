@@ -54,6 +54,30 @@ export async function sendPasswordResetEmail(userId: string): Promise<boolean> {
   return res.sent;
 }
 
+const TWO_FACTOR = {
+  on:     ["Two-factor is on", "Two-factor authentication was turned on for your FRC Manager account. You'll be asked for a code from your authenticator app when you sign in."],
+  off:    ["Two-factor is off", "Two-factor authentication was turned off for your FRC Manager account."],
+  backup: ["A backup code was used", "One of your backup codes was used in place of an authenticator app code on your FRC Manager account. It won't work again."],
+  reset:  ["Your two-factor was reset", "A Head Mentor or FRC Manager admin turned off two-factor authentication for your account and signed you out everywhere. Sign in again and turn it back on in your Profile."],
+} as const;
+
+/** Tell them their two-factor changed, in case it wasn't them */
+export async function sendTwoFactorEmail(userId: string, what: keyof typeof TWO_FACTOR): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+  if (!user || user.email.endsWith(".invalid")) return false;
+  const [subject, intro] = TWO_FACTOR[what];
+  const url = `${appUrl()}/settings/profile`;
+  const footer = "If this wasn't you, change your password right away and tell a Head Mentor on your team.";
+  const res = await sendEmail({
+    to: user.email,
+    subject: `${subject} — FRC Manager`,
+    text: `Hi ${firstName(user.name)},\n\n${intro}\n\n${url}\n\n${footer}`,
+    html: layout(firstName(user.name), intro, "Open your profile", url, footer),
+  });
+  if (!res.sent) console.warn(`[email] Two-factor notice not sent (user ${userId}): ${res.error}`);
+  return res.sent;
+}
+
 /** "Confirm your new email address" — sent to the new address; the change happens on click */
 export async function sendEmailChangeEmail(userId: string, newEmail: string): Promise<{ sent: boolean; error?: string }> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });

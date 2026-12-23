@@ -29,7 +29,8 @@ const LABEL: Record<OAuthProvider, string> = { google: "Google", discord: "Disco
 /** "Continue with Google / Discord" — only the sign-in methods this deployment has set up */
 export function OAuthButtons({ providers, callbackUrl }: { providers: OAuthProvider[]; callbackUrl: string | (() => string) }) {
   if (providers.length === 0) return null;
-  const target = () => (typeof callbackUrl === "function" ? callbackUrl() : callbackUrl);
+  // By way of /two-factor, which asks for a code if they have that on and otherwise sends them on
+  const target = () => `/two-factor?callbackUrl=${encodeURIComponent(typeof callbackUrl === "function" ? callbackUrl() : callbackUrl)}`;
   return (
     <div className="flex flex-col gap-2">
       {providers.map((p) => (

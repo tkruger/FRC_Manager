@@ -14,6 +14,7 @@ import { ClearanceEditor } from "./ClearanceEditor";
 import { ChangeHistory } from "@/components/history/ChangeHistory";
 import { isAdult, isCleared } from "@/lib/volunteers";
 import { DeleteMemberButton } from "./DeleteMemberButton";
+import { ResetTwoFactorButton } from "./ResetTwoFactorButton";
 import { AccessCodeForm } from "./AccessCodeForm";
 import type { Role } from "@/generated/prisma";
 import { PageTitle } from "@/components/PageHeader";
@@ -34,6 +35,7 @@ export default async function MembersPage() {
       where: { teamId: session.user.teamId, deletedAt: null },
       include: {
         roles: true,
+        twoFactor: { select: { enabledAt: true } },
         children: { select: { student: { select: { name: true } } } },
         parents:  { where: { parent: { deletedAt: null } }, select: { parent: { select: { name: true } } } },
       },
@@ -166,6 +168,8 @@ export default async function MembersPage() {
                       locked={u.isSuperAdmin && u.roles.some((r) => r.role === "HEAD_MENTOR") ? ["HEAD_MENTOR"] : []} />
                     {/* Volunteer clearance is for adults (or to remove one someone still has) */}
                     {isHeadMentor && (isAdult(u.roles.map((r) => r.role)) || !!u.volunteerClearedAt) && <ClearanceEditor userId={u.id} name={u.name} cleared={!!u.volunteerClearedAt} until={u.volunteerClearedUntil?.toISOString() ?? null} />}
+                    {/* Another Head Mentor's needs a super admin */}
+                    {isHeadMentor && u.twoFactor?.enabledAt && !u.isSuperAdmin && !u.roles.some((r) => r.role === "HEAD_MENTOR") && <ResetTwoFactorButton userId={u.id} name={u.name} />}
                     <DeleteMemberButton userId={u.id} name={u.name} />
                   </div>
                 )}
@@ -177,6 +181,7 @@ export default async function MembersPage() {
                 {u.subTeams.map((s) => (
                   <span key={s} className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ backgroundColor: SUBTEAM_COLORS[s] }}>{SUBTEAM_LABEL[s]}</span>
                 ))}
+                {isHeadMentor && u.twoFactor?.enabledAt && <Badge variant="success">Two-factor on</Badge>}
                 {isCleared(u)
                   ? <Badge variant="success">Cleared to volunteer{u.volunteerClearedUntil ? ` until ${dayText(u.volunteerClearedUntil)}` : ""}</Badge>
                   : u.volunteerClearedAt

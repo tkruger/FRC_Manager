@@ -34,6 +34,7 @@ export const authConfig = {
         session.user.isSuperAdmin = token.isSuperAdmin === true;
         session.user.status = token.status as string | undefined;
         session.user.pendingTeam = token.pendingTeam === true;
+        session.user.twoFactorPending = token.twoFactorPending === true;
       }
       return session;
     },

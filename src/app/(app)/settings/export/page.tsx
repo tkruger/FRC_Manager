@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headMentor } from "@/lib/data-transfer/access";
 import { prisma } from "@/lib/prisma";
+import { isTwoFactorOn } from "@/lib/security/two-factor";
 import { PageHeader } from "@/components/PageHeader";
 import { DownloadTeamData } from "./DownloadTeamData";
 
@@ -10,9 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function ExportTeamDataPage() {
   const hm = await headMentor();
   if (!hm) redirect("/dashboard");
-  const [photos, receipts] = await Promise.all([
+  const [photos, receipts, twoFactor] = await Promise.all([
     prisma.storedPhoto.aggregate({ where: { teamId: hm.teamId }, _count: { _all: true }, _sum: { size: true } }),
     prisma.expenseReceipt.aggregate({ where: { teamId: hm.teamId, claimId: { not: null } }, _count: { _all: true }, _sum: { size: true } }),
+    isTwoFactorOn(hm.userId),
   ]);
   const mb = ((photos._sum.size ?? 0) + (receipts._sum.size ?? 0)) / 1_048_576;
   const count = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
@@ -29,7 +32,12 @@ export default async function ExportTeamDataPage() {
           The file has names, email addresses, phone numbers, safety reports and expense claims in it, many about students. Keep it
           somewhere only the people who need it can open. Passwords and integration keys aren&apos;t included.
         </p>
-        <DownloadTeamData />
+        <DownloadTeamData twoFactor={twoFactor} />
+        {!twoFactor && (
+          <p className="text-small text-(--color-text-secondary)">
+            Anyone who gets into your account could download this. <Link href="/settings/profile#two-factor" className="text-(--color-secondary) hover:underline">Turn on two-factor authentication</Link> and it asks for a code first.
+          </p>
+        )}
         <p className="text-small text-(--color-text-secondary)">Best on a computer. With lots of photos it can take a minute or two. Your team can download it once a day.</p>
       </section>
     </div>

@@ -16,6 +16,7 @@ import { clientIp } from "@/lib/security/request";
 import { consumeAuthToken } from "@/lib/security/auth-tokens";
 import { sendPasswordResetEmail, sendVerificationEmail, sendEmailChangeEmail } from "@/lib/notify/auth-emails";
 import { plainArgs } from "@/lib/action-args";
+import { keepOnlyThisPass } from "@/lib/security/two-factor";
 
 type Result = { success: true; message?: string } | { success: false; error: string };
 
@@ -75,6 +76,8 @@ export async function resetPasswordAction(token: string, newPassword: string): P
     },
     select: { email: true },
   });
+  // Trusted devices give their two-factor code again
+  await prisma.twoFactorPass.deleteMany({ where: { userId: row.userId } });
   await clearRateLimit(`login:email:${user.email.toLowerCase()}`);
   return { success: true, message: "Password changed. Sign in with your new password." };
 }
@@ -108,6 +111,7 @@ export async function changePasswordAction(currentPassword: string, newPassword:
     if (!(e instanceof AuthError)) throw e;
     return { success: true, message: "Password changed. Please sign in again." };
   }
+  await keepOnlyThisPass(user.id);
   return { success: true, message: user.password ? "Password changed. Other devices have been signed out." : "Password set. You can now sign in with your email and password too." };
 }
 
@@ -158,7 +162,10 @@ export async function changeEmailAction(rawEmail: string, currentPassword: strin
 /** Sign out of every device, including this one */
 export async function signOutEverywhereAction(): Promise<void> {
   const user = await me();
-  if (user) await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+  if (user) {
+    await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+    await prisma.twoFactorPass.deleteMany({ where: { userId: user.id } });
+  }
   revalidatePath("/", "layout");
   await signOut({ redirectTo: "/login" });
 }

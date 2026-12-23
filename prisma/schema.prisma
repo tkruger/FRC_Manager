@@ -118,6 +118,9 @@ model User {
   packSessionsStarted  PackSession[]       @relation("PackStartedBy")
   packEntries          PackEntry[]         @relation("PackedBy")
   authTokens           AuthToken[]
+  twoFactor            TwoFactor?
+  twoFactorBackupCodes TwoFactorBackupCode[]
+  twoFactorPasses      TwoFactorPass[]
   activeDays           UserActiveDay[]
 
   createdAt     DateTime  @default(now())
@@ -2248,4 +2251,44 @@ model UserActiveDay {
 
   @@id([userId, day])
   @@index([teamId, day])
+}
+
+/// Two-factor authentication: a code from an authenticator app when signing in
+model TwoFactor {
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The authenticator app's key, encrypted (lib/security/secret-box.ts)
+  secretEnc String
+  /// Null while they're setting it up: not asked for yet
+  enabledAt DateTime?
+  /// The time step of the last code used, so none works twice
+  lastStep  Int       @default(0)
+  createdAt DateTime  @default(now())
+}
+
+/// Unused backup codes (a used one is deleted)
+model TwoFactorBackupCode {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+
+  @@unique([userId, codeHash])
+}
+
+/// A browser where the code was given (its cookie holds the token)
+model TwoFactorPass {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String   @unique
+  /// "Don't ask on this device for 30 days". Otherwise only good for the sign-in it was given for
+  trusted     Boolean  @default(false)
+  passedAt    DateTime
+  /// The last code given here, for things that need a fresh one
+  confirmedAt DateTime
+  expiresAt   DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
 }

@@ -52,7 +52,8 @@ export function LoginForm({ providers, oauthError }: { providers: OAuthProvider[
     } else if (result?.error) {
       setError("Invalid email or password.");
     } else {
-      router.push(returnTo());
+      // Asks for a code if they have two-factor on, and otherwise sends them on
+      router.push(`/two-factor?callbackUrl=${encodeURIComponent(returnTo())}`);
       router.refresh();
     }
   }
