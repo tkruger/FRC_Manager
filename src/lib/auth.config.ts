@@ -35,6 +35,7 @@ export const authConfig = {
         session.user.status = token.status as string | undefined;
         session.user.pendingTeam = token.pendingTeam === true;
         session.user.twoFactorPending = token.twoFactorPending === true;
+        session.user.twoFactorSetup = token.twoFactorSetup === true;
       }
       return session;
     },

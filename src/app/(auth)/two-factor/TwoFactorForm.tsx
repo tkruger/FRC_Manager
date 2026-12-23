@@ -48,7 +48,7 @@ export function TwoFactorForm({ next }: { next: string }) {
         </button>
       </div>
       <p className="mt-5 text-small text-(--color-text-secondary)">
-        Lost your phone and your backup codes? Ask a Head Mentor on your team to reset your two-factor. Head Mentors: ask an FRC Manager admin.
+        Lost your phone and your backup codes, or the codes won&apos;t work? Ask a Head Mentor on your team to reset your two-factor. The only Head Mentor? Ask an FRC Manager admin.
       </p>
     </div>
   );

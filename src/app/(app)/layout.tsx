@@ -23,6 +23,10 @@ import { isViewOnly } from "@/lib/access/read-only";
 import { canCoordinate, isCleared } from "@/lib/volunteers";
 import { isTestSite } from "@/lib/test-site";
 import { noteActiveToday } from "@/lib/active-days";
+import { cookies } from "next/headers";
+import { twoFactorNudge } from "@/lib/security/two-factor-rules";
+import { FALLBACK_TIMEZONE, isValidTimezone } from "@/lib/notify/time";
+import { TwoFactorBanner } from "@/components/security/TwoFactorBanner";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -38,6 +42,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const viewOnly = isViewOnly(session.user.roles);
   let canVolunteer = false;
   let offerTour = false;
+  let nudge: Awaited<ReturnType<typeof twoFactorNudge>> = null;
+  let nudgeDate = "";
   const roles = session.user.roles as string[];
   const tourAudience: TourAudience = roles.includes("HEAD_MENTOR") ? "head_mentor" : audienceOf(roles);
 
@@ -45,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     noteActiveToday(session.user.id, session.user.teamId);
     const isAdmin = session.user.roles.some((r) => ["HEAD_MENTOR", "TEAM_LEADERSHIP"].includes(r));
 
-    const [activeSeason, pendingCount, unreadCount, me, tour] = await Promise.all([
+    const [activeSeason, pendingCount, unreadCount, me, tour, twoFactor] = await Promise.all([
       prisma.season.findFirst({ where: { teamId: session.user.teamId, isActive: true }, select: { name: true } }),
       isAdmin
         ? prisma.user.count({ where: { teamId: session.user.teamId, status: "PENDING" } })
@@ -54,10 +60,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       viewOnly
         ? prisma.user.findUnique({ where: { id: session.user.id }, select: { volunteerClearedAt: true, volunteerClearedUntil: true } })
         : Promise.resolve(null),
-      prisma.user.findUnique({ where: { id: session.user.id }, select: { tourSeenAt: true } }),
+      prisma.user.findUnique({ where: { id: session.user.id }, select: { tourSeenAt: true, timezone: true, team: { select: { timezone: true } } } }),
+      twoFactorNudge(session.user.id, roles, !!session.user.isSuperAdmin),
     ]);
     // The app tour, until they've finished or skipped it
     offerTour = !!tour && !tour.tourSeenAt;
+    // Two-factor: mentors see how long they have; others who should can put it off for a week
+    if (twoFactor?.kind === "required" || (twoFactor && !(await cookies()).has("frc-2fa-later"))) nudge = twoFactor;
+    if (nudge?.kind === "required") {
+      nudgeDate = nudge.dueAt.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: [tour?.timezone, tour?.team?.timezone].find(isValidTimezone) ?? FALLBACK_TIMEZONE });
+    }
     canVolunteer = !!me && isCleared(me);
 
     pendingMemberCount = pendingCount;
@@ -81,6 +93,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         />
         {/* pt-14 clears the top nav; the bottom padding clears the mobile tab bar and the home-indicator space under it (hidden on lg+) */}
         <main className="pt-safe-nav pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+          {nudge && <TwoFactorBanner due={nudge.kind === "required" ? { date: nudgeDate, days: nudge.days } : null} />}
           {viewOnly && <ViewOnlyBanner canVolunteer={canVolunteer} />}
           <ViewOnlyProvider viewOnly={viewOnly}>{children}</ViewOnlyProvider>
           <footer className="no-print px-4 pb-8 pt-10 text-center text-xs text-(--color-text-secondary)">

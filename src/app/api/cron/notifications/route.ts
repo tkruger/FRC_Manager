@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runReminders } from "@/lib/notify/scheduler";
+import { remindTwoFactor } from "@/lib/notify/two-factor";
 import { safeEqual } from "@/lib/security/crypto";
 import { pruneRateLimits } from "@/lib/security/rate-limit";
 import { pruneTwoFactorPasses } from "@/lib/security/two-factor";
@@ -31,6 +32,8 @@ export async function GET(request: Request) {
   // The season today falls in becomes active on its own (a future season on its start date)
   const seasonsSwitched = await syncAllActiveSeasons().catch(() => 0);
   const result = await runReminders();
+  // Mentors and others who should have two-factor on, and don't
+  const twoFactorReminders = await remindTwoFactor().catch((e) => { console.error("[cron] two-factor", e); return 0; });
   // Parent Discord servers: the morning list of meetings that need adults
   const volunteerPosts = await postVolunteerDigests().catch((e) => { console.error("[cron] volunteer digests", e); return 0; });
   // Packages on their way (Track123): delivered ones tell everyone on their orders
@@ -56,7 +59,7 @@ export async function GET(request: Request) {
       + (await sweepUnusedStoredPhotos().catch((e) => { console.error("[cron] stored photo sweep", e); return 0; }))
     : 0;
   return NextResponse.json({
-    ...result, seasonsSwitched, packages, rateLimitsCleared, tokensCleared, changesCleared, receiptsCleared, volunteerPosts,
+    ...result, seasonsSwitched, packages, rateLimitsCleared, tokensCleared, changesCleared, receiptsCleared, volunteerPosts, twoFactorReminders,
     notificationsCleared, remindersCleared, discordLogsCleared, photosCleared, ms: Date.now() - started,
   });
 }

@@ -11,6 +11,8 @@ import {
 } from "@/lib/discord-commands";
 import { prisma } from "@/lib/prisma";
 import { runAs } from "@/lib/request-user";
+import { LOCK_SELECT, mustSetUpNow } from "@/lib/security/two-factor-rules";
+import { appUrl } from "@/lib/app-url";
 
 export const runtime = "nodejs";
 // Slow commands finish in after() — give them time beyond Discord's 3-second window
@@ -106,6 +108,11 @@ async function dispatch(body: any): Promise<Response> {
   const link = discordUserId
     ? await prisma.discordLink.findUnique({ where: { discordUserId }, select: { userId: true, revokedAt: true } })
     : null;
+  // Mentors who are out of time to set up two-factor can't go around it here
+  if (link && !link.revokedAt) {
+    const user = await prisma.user.findUnique({ where: { id: link.userId }, select: LOCK_SELECT });
+    if (user && mustSetUpNow(user)) return ephemeralReply(`🔐 Set up two-factor authentication first, then commands work again: ${appUrl()}/two-factor/setup`);
+  }
   return runAs(link && !link.revokedAt ? link.userId : null, () => runCommand(body));
 }
 

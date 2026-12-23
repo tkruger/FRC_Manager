@@ -15,7 +15,7 @@ export function ResetTwoFactor() {
         <h2 className="text-h3 text-(--color-text-primary)">Reset two-factor</h2>
         <p className="mt-0.5 text-small text-(--color-text-secondary)">
           For someone who lost their phone and backup codes. Make sure it&apos;s really them first: someone who stole their password would send the same email.
-          Head Mentors can reset their own members.
+          Head Mentors can reset anyone else on their team, so this is mostly for a team&apos;s only Head Mentor.
         </p>
       </div>
       <form className="space-y-3" onSubmit={(e) => {

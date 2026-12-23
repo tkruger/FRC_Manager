@@ -74,6 +74,10 @@ export async function markFresh(userId: string): Promise<void> {
   if (pass) await prisma.twoFactorPass.updateMany({ where: { id: pass.id }, data: { confirmedAt: new Date() } });
 }
 
+const attemptKeys = (userId: string) => [`2fa:user:${userId}`, `2fa:day:${userId}`];
+/** After a reset: too many wrong codes before it don't hold up setting it up again */
+export const clearAttempts = (userId: string) => Promise.all(attemptKeys(userId).map(clearRateLimit));
+
 export type CodeCheck = { ok: true; backup: boolean } | { ok: false; error: string };
 
 /**
@@ -81,7 +85,7 @@ export type CodeCheck = { ok: true; backup: boolean } | { ok: false; error: stri
  * remembered, and a backup code is deleted. `setup`: the first code, before two-factor is on.
  */
 export async function checkCode(userId: string, input: string, setup = false): Promise<CodeCheck> {
-  const keys = [`2fa:user:${userId}`, `2fa:day:${userId}`];
+  const keys = attemptKeys(userId);
   if (!await rateLimitAll([[keys[0], 10, 15 * 60], [keys[1], 50, 24 * 60 * 60]])) {
     return { ok: false, error: "Too many attempts. Please wait a while and try again." };
   }

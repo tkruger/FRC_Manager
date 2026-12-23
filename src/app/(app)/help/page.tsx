@@ -82,9 +82,10 @@ export default function HelpPage() {
           <li>To sign in with Google or Discord too, use <b>Connect</b> under <b>Sign-in methods</b> on your profile.</li>
           <li>Lost a phone or used a shared computer? <b>Sign out of all devices</b> is on your profile. Changing your password also signs out your other devices.</li>
           <li>
-            <b>Two-factor authentication</b> (Profile): a code from an authenticator app on your phone when you sign in, with a password, Google or Discord. Worth turning on for everyone,
-            and most of all for Head Mentors and anyone who handles money. Tick <b>Don&apos;t ask on this device</b> on your own phone or computer, never on a shared one. Save the backup codes: each signs you in
-            once if you lose your phone. Lost both? A Head Mentor can use <b>Reset two-factor</b> in Team members; for a Head Mentor, an FRC Manager admin does it.
+            <b>Two-factor authentication</b> (Profile): a code from an authenticator app on your phone when you sign in, with a password, Google or Discord. <b>Mentors and Head Mentors must turn it on within 45 days</b>, and super admins
+            right away; after that, setting it up is all they can do until it&apos;s on. (Another Head Mentor can give a mentor 5 more days in Team members.) Strongly recommended for Team Leadership, Volunteer
+            Coordinators and Integration Admins, who see everyone&apos;s details. <Link href="/two-factor-guide" className="link">How to set it up, step by step</Link>. Tick <b>Don&apos;t ask on this device</b> on your own phone or computer, never on a shared one. Save the backup codes: each signs you in
+            once if you lose your phone. Lost both? Another Head Mentor can use <b>Reset two-factor</b> in Team members; for a team&apos;s only Head Mentor, an FRC Manager admin does it.
           </li>
           <li>After 10 wrong passwords, sign-in pauses for 15 minutes for that email.</li>
         </ul>

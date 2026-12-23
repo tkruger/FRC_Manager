@@ -18,6 +18,8 @@ declare module "next-auth" {
       pendingTeam?: boolean;
       /** Still has to give their two-factor code. auth() never returns such a session; see lib/auth.ts */
       twoFactorPending?: boolean;
+      /** Must set up two-factor before anything else (twoFactorPending is set too) */
+      twoFactorSetup?: boolean;
     };
   }
 }
@@ -36,5 +38,6 @@ declare module "next-auth/jwt" {
     /** When this sign-in happened (ms) */
     at?: number;
     twoFactorPending?: boolean;
+    twoFactorSetup?: boolean;
   }
 }

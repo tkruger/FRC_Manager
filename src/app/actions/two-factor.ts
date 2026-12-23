@@ -6,12 +6,13 @@ import bcrypt from "bcryptjs";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { auth, pendingTwoFactor } from "@/lib/auth";
+import { auth, mustSetUpTwoFactor, pendingTwoFactor } from "@/lib/auth";
 import { plainArgs } from "@/lib/action-args";
 import { rateLimit, TOO_MANY } from "@/lib/security/rate-limit";
 import { seal } from "@/lib/security/secret-box";
 import { newTotpSecret, totpUri } from "@/lib/security/totp";
-import { checkCode, givePass, isTwoFactorOn, markFresh, newBackupCodes, removeTwoFactor } from "@/lib/security/two-factor";
+import { checkCode, clearAttempts, givePass, isTwoFactorOn, markFresh, newBackupCodes, removeTwoFactor } from "@/lib/security/two-factor";
+import { giveExtraDays, LOCK_SELECT, mustSetUpNow } from "@/lib/security/two-factor-rules";
 import { sendTwoFactorEmail } from "@/lib/notify/auth-emails";
 
 type Fail = { success: false; error: string };
@@ -19,6 +20,8 @@ type Result<T = object> = ({ success: true } & T) | Fail;
 const SIGN_IN: Fail = { success: false, error: "Sign in first." };
 
 const myId = async () => (await auth())?.user?.id ?? null;
+/** Turning it on is also open to someone who can't do anything else until they have */
+const mySetupId = async () => (await myId()) ?? (await mustSetUpTwoFactor());
 
 /** The second step of signing in */
 export async function finishSignInAction(code: string, trust: boolean): Promise<Result> {
@@ -35,7 +38,7 @@ export async function finishSignInAction(code: string, trust: boolean): Promise<
 /** Turning it on, step 1: a key for the authenticator app. Nothing changes until a code from it is given. */
 export async function startTwoFactorAction(password: string): Promise<Result<{ uri: string; key: string }>> {
   plainArgs(password);
-  const userId = await myId();
+  const userId = await mySetupId();
   if (!userId) return SIGN_IN;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, password: true, twoFactor: { select: { enabledAt: true } } } });
   if (!user) return SIGN_IN;
@@ -55,7 +58,7 @@ export async function startTwoFactorAction(password: string): Promise<Result<{ u
 /** Step 2: the first code. Turns it on; other signed-in devices are asked for a code. */
 export async function enableTwoFactorAction(code: string): Promise<Result<{ codes: string[] }>> {
   plainArgs(code);
-  const userId = await myId();
+  const userId = await mySetupId();
   if (!userId) return SIGN_IN;
   const r = await checkCode(userId, String(code), true);
   if (!r.ok) return { success: false, error: r.error };
@@ -74,6 +77,7 @@ export async function disableTwoFactorAction(code: string): Promise<Result> {
   if (!userId) return SIGN_IN;
   const r = await checkCode(userId, String(code));
   if (!r.ok) return { success: false, error: r.error };
+  await giveExtraDays(userId);
   await removeTwoFactor(userId);
   after(() => sendTwoFactorEmail(userId, "off"));
   revalidatePath("/settings/profile");
@@ -108,12 +112,14 @@ export async function confirmItsMeAction(code: string): Promise<Result> {
 /** Turn it off for someone else, and sign them out everywhere */
 async function resetFor(userId: string, by: string) {
   await prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+  await giveExtraDays(userId);
   await removeTwoFactor(userId);
+  await clearAttempts(userId);
   console.info(`[two-factor] reset for user ${userId} by ${by}`);
   after(() => sendTwoFactorEmail(userId, "reset"));
 }
 
-/** Head Mentors, for a member of their team. Another Head Mentor or a super admin needs a super admin. */
+/** Head Mentors, for anyone else on their team, other Head Mentors too. A super admin's needs a super admin. */
 export async function resetMemberTwoFactorAction(userId: string): Promise<Result> {
   plainArgs(userId);
   const session = await auth();
@@ -121,12 +127,10 @@ export async function resetMemberTwoFactorAction(userId: string): Promise<Result
   if (userId === session.user.id) return { success: false, error: "Turn off your own in Profile." };
   const target = await prisma.user.findFirst({
     where:  { id: String(userId), teamId: session.user.teamId, deletedAt: null },
-    select: { isSuperAdmin: true, roles: { select: { role: true } } },
+    select: { isSuperAdmin: true },
   });
   if (!target) return { success: false, error: "Member not found." };
-  if (target.isSuperAdmin || target.roles.some((r) => r.role === "HEAD_MENTOR")) {
-    return { success: false, error: "Only a super admin can reset a Head Mentor's two-factor." };
-  }
+  if (target.isSuperAdmin) return { success: false, error: "Only another super admin can reset a super admin's two-factor." };
   if (!await isTwoFactorOn(userId)) return { success: false, error: "They don't have two-factor on." };
   await resetFor(userId, session.user.id);
   revalidatePath("/settings/members");
@@ -147,4 +151,28 @@ export async function resetTwoFactorByEmailAction(email: string): Promise<Result
   if (!user.twoFactor?.enabledAt) return { success: false, error: `${user.name} doesn't have two-factor on.` };
   await resetFor(user.id, session.user.id);
   return { success: true, message: `Two-factor is off for ${user.name}, and they've been signed out everywhere.` };
+}
+
+// ── More time to set it up ─────────────────────────────────────────────────
+
+/** 5 more days for a mentor whose time ran out: another Head Mentor on their team, or a super admin */
+export async function giveMoreTimeAction(userId: string): Promise<Result> {
+  plainArgs(userId);
+  const session = await auth();
+  const isAdmin = !!session?.user?.isSuperAdmin;
+  const isHead = !!session?.user?.teamId && session.user.roles.includes("HEAD_MENTOR");
+  if (!session || (!isAdmin && !isHead)) return { success: false, error: "Only Head Mentors can give more time." };
+  if (userId === session.user.id) return { success: false, error: "Someone else has to give you more time." };
+  const target = await prisma.user.findFirst({
+    where:  { id: String(userId), status: "ACTIVE", deletedAt: null, ...(!isAdmin && { teamId: session.user.teamId }) },
+    select: LOCK_SELECT,
+  });
+  if (!target) return { success: false, error: "Member not found." };
+  if (target.isSuperAdmin) return { success: false, error: "Super admins have to set up two-factor right away." };
+  if (!mustSetUpNow(target)) return { success: false, error: "They don't need more time right now." };
+  await giveExtraDays(userId);
+  console.info(`[two-factor] more time for user ${userId} from ${session.user.id}`);
+  revalidatePath("/settings/members");
+  revalidatePath("/settings/admin");
+  return { success: true };
 }

@@ -24,6 +24,8 @@ model User {
   password      String?   // null for OAuth users
   /// Bumped on password change/reset and "sign out everywhere": older sessions stop working
   sessionVersion Int      @default(0)
+  /// Mentors and Head Mentors: two-factor must be on by then (lib/security/two-factor-rules.ts)
+  twoFactorDueAt DateTime?
   /// Platform admin (not a team role): approves new teams and manages other super admins
   isSuperAdmin  Boolean   @default(false)
 
@@ -1781,6 +1783,8 @@ enum NotificationType {
   PROJECT_STATUS
   /// A project's due date is coming up (or all its work is done)
   PROJECT_DUE_SOON
+  /// Turn on two-factor authentication
+  TWO_FACTOR
 }
 
 /// A message a Head Mentor sent to some of the team — in the app (and push), Discord, and/or email

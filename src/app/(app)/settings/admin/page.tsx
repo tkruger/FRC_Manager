@@ -11,6 +11,7 @@ import { TeamRequestEmailSettings } from "./TeamRequestEmailSettings";
 import { DEFAULT_TEAM_REQUEST_EMAIL, TEAM_REQUEST_PLACEHOLDERS, getTeamRequestEmailSettings } from "@/lib/notify/team-request-email";
 import { SuperAdmins } from "./SuperAdmins";
 import { ResetTwoFactor } from "./ResetTwoFactor";
+import { MoreTimeButton } from "@/components/security/MoreTimeButton";
 
 /** Platform admin: approve teams that are new to FRC Manager, and manage super admins. */
 export default async function AdminPage() {
@@ -19,7 +20,7 @@ export default async function AdminPage() {
   const me = await prisma.user.findUnique({ where: { id: session.user.id }, select: { isSuperAdmin: true, status: true } });
   if (!me?.isSuperAdmin || me.status !== "ACTIVE") redirect("/dashboard");
 
-  const [pending, reviewed, admins, emailSettings] = await Promise.all([
+  const [pending, reviewed, admins, emailSettings, outOfTime] = await Promise.all([
     prisma.team.findMany({
       where:   { status: "PENDING" },
       orderBy: { createdAt: "asc" },
@@ -40,6 +41,15 @@ export default async function AdminPage() {
       select:  { id: true, name: true, email: true, team: { select: { teamNumber: true } } },
     }),
     getTeamRequestEmailSettings(),
+    // Head Mentors who can't get in until they set up two-factor (a team's other mentors are its Head Mentor's to help)
+    prisma.user.findMany({
+      where:   {
+        status: "ACTIVE", deletedAt: null, isSuperAdmin: false, team: { status: "ACTIVE" }, twoFactorDueAt: { lte: new Date() },
+        roles: { some: { role: "HEAD_MENTOR" } }, OR: [{ twoFactor: null }, { twoFactor: { enabledAt: null } }],
+      },
+      orderBy: { twoFactorDueAt: "desc" },
+      select:  { id: true, name: true, email: true, team: { select: { teamNumber: true } } },
+    }),
   ]);
 
   return (
@@ -138,6 +148,27 @@ export default async function AdminPage() {
       <TeamRequestEmailSettings saved={emailSettings} defaults={DEFAULT_TEAM_REQUEST_EMAIL} placeholders={TEAM_REQUEST_PLACEHOLDERS} />
 
       <ResetTwoFactor />
+
+      {outOfTime.length > 0 && (
+        <section className="card space-y-3">
+          <div>
+            <h2 className="text-h3 text-(--color-text-primary)">Head Mentors out of time for two-factor</h2>
+            <p className="mt-0.5 text-small text-(--color-text-secondary)">
+              They can set it up when they sign in, and nothing else until then. If one can&apos;t right now, give them 5 more days once you&apos;re sure it&apos;s really them.
+            </p>
+          </div>
+          <ul className="divide-y divide-(--color-border)">
+            {outOfTime.map((u) => (
+              <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span className="min-w-0 text-sm text-(--color-text-primary)">
+                  {u.name} <span className="break-all text-(--color-text-secondary)">· Team {u.team?.teamNumber} · {u.email}</span>
+                </span>
+                <MoreTimeButton userId={u.id} name={u.name} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <SuperAdmins
         currentUserId={session.user.id}

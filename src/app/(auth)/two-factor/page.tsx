@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { auth, pendingTwoFactor } from "@/lib/auth";
+import { auth, mustSetUpTwoFactor, pendingTwoFactor } from "@/lib/auth";
 import { TwoFactorForm } from "./TwoFactorForm";
 
 export const metadata = { title: "Two-factor authentication — FRC Manager" };
@@ -9,6 +9,7 @@ export default async function TwoFactorPage({ searchParams }: { searchParams: Pr
   const { callbackUrl: v } = await searchParams;
   // Same-site paths only
   const next = typeof v === "string" && /^\/(?![/\\])/.test(v) && !v.startsWith("/two-factor") ? v : "/dashboard";
+  if (await mustSetUpTwoFactor()) redirect(`/two-factor/setup?callbackUrl=${encodeURIComponent(next)}`);
   if (!await pendingTwoFactor()) redirect((await auth())?.user ? next : "/login");
   return <TwoFactorForm next={next} />;
 }

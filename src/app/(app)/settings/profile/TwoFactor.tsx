@@ -18,8 +18,8 @@ type Step =
 
 const FAILED = { success: false as const, error: "That didn't work. Check your connection and try again." };
 
-/** Profile: a code from an authenticator app when signing in */
-export function TwoFactor({ on, backupLeft, hasPassword }: { on: boolean; backupLeft: number; hasPassword: boolean }) {
+/** Profile: a code from an authenticator app when signing in. `onDone`: on the setup page, once it's on. */
+export function TwoFactor({ on, backupLeft, hasPassword, onDone }: { on: boolean; backupLeft: number; hasPassword: boolean; onDone?: () => void }) {
   const [step, setStep] = useState<Step>({ at: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -64,7 +64,8 @@ export function TwoFactor({ on, backupLeft, hasPassword }: { on: boolean; backup
           <Badge variant={on ? "success" : "neutral"}>{on ? "On" : "Off"}</Badge>
         </div>
         <p className="mt-0.5 text-small text-(--color-text-secondary)">
-          A code from your phone when you sign in, so a stolen password isn&apos;t enough. It&apos;s asked for with Google and Discord sign-in too.
+          A code from your phone when you sign in, so a stolen password isn&apos;t enough. It&apos;s asked for with Google and Discord sign-in too.{" "}
+          <a href="/two-factor-guide" target="_blank" rel="noopener noreferrer" className="font-medium text-(--color-secondary) hover:underline">Show me how</a>
         </p>
       </div>
 
@@ -73,7 +74,8 @@ export function TwoFactor({ on, backupLeft, hasPassword }: { on: boolean; backup
       )}
       {step.at === "idle" && !on && error && <p className="text-small text-(--color-danger)" role="alert">{error}</p>}
 
-      {step.at === "idle" && on && (
+      {step.at === "idle" && on && onDone && <Button size="sm" onClick={onDone}>Continue</Button>}
+      {step.at === "idle" && on && !onDone && (
         <>
           <p className={`text-sm ${backupLeft < 3 ? "text-(--color-warning)" : "text-(--color-text-primary)"}`}>
             {backupLeft} backup code{backupLeft === 1 ? "" : "s"} left{backupLeft < 3 ? ". Get new ones so you can't be locked out." : ""}
@@ -125,7 +127,7 @@ export function TwoFactor({ on, backupLeft, hasPassword }: { on: boolean; backup
               navigator.clipboard.writeText(`FRC Manager backup codes\n${step.codes.join("\n")}`)
                 .then(() => toast.success("Copied"), () => toast.error("Couldn't copy. Select them instead."));
             }}>Copy</Button>
-            <Button size="sm" onClick={() => go({ at: "idle" })}>I&apos;ve saved them</Button>
+            <Button size="sm" onClick={() => (onDone ? onDone() : go({ at: "idle" }))}>I&apos;ve saved them</Button>
           </div>
         </div>
       )}

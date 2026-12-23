@@ -258,7 +258,7 @@ export const TOPICS = [
   {
     id: "account", group: "Team",
     label: "My account",
-    description: "Your account is approved or your roles change.",
+    description: "Your account is approved or your roles change, and reminders to turn on two-factor.",
     audience: "You",
     defaultInApp: true, defaultPush: true, required: true,
   },

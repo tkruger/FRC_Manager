@@ -13,6 +13,7 @@ import type { Role } from "@/generated/prisma";
 import { rateLimitAll, clearRateLimit } from "@/lib/security/rate-limit";
 import { ipFrom } from "@/lib/security/request";
 import { needsCode } from "@/lib/security/two-factor";
+import { mustSetUpNow } from "@/lib/security/two-factor-rules";
 
 /** Too many password attempts — the sign-in form shows a "wait a few minutes" message */
 class TooManyAttempts extends CredentialsSignin {
@@ -126,7 +127,7 @@ const nextAuth = NextAuth({
         where:  { id: token.id as string },
         select: {
           status: true, teamId: true, isSuperAdmin: true, sessionVersion: true, roles: { select: { role: true } },
-          team: { select: { status: true } }, twoFactor: { select: { enabledAt: true } },
+          team: { select: { status: true } }, twoFactor: { select: { enabledAt: true } }, twoFactorDueAt: true,
         },
       });
       if (!user || user.status === "SUSPENDED" || user.status === "DENIED") return null;
@@ -137,6 +138,9 @@ const nextAuth = NextAuth({
       // Two-factor on and no code given yet, whichever way they signed in: the session carries nothing,
       // and auth() below doesn't return it at all
       token.twoFactorPending = !!user.twoFactor?.enabledAt && await needsCode(token.id as string, (token.at as number | undefined) ?? 0);
+      // Has to have it on and is out of time: the same, until they've set it up
+      token.twoFactorSetup = user.status === "ACTIVE" && (user.isSuperAdmin || user.team?.status === "ACTIVE") && mustSetUpNow(user);
+      if (token.twoFactorSetup) token.twoFactorPending = true;
       if (token.twoFactorPending) {
         token.teamId = undefined;
         token.roles = [];
@@ -228,14 +232,20 @@ const nextAuth = NextAuth({
 
 export const { handlers, signIn, signOut } = nextAuth;
 
-/** The signed-in person's session. Null until they've given their two-factor code, if they have it on. */
+/** The signed-in person's session. Null until they've given their two-factor code, or set it up if they must. */
 export async function auth(): Promise<Session | null> {
   const session = await nextAuth.auth();
   return session?.user?.twoFactorPending ? null : session;
 }
 
-/** The id of someone who has signed in but still has to give their two-factor code */
+/** The id of someone who has signed in but still has to give their two-factor code (or set it up) */
 export async function pendingTwoFactor(): Promise<string | null> {
   const session = await nextAuth.auth();
   return session?.user?.twoFactorPending ? session.user.id : null;
+}
+
+/** The id of someone who must set up two-factor before anything else */
+export async function mustSetUpTwoFactor(): Promise<string | null> {
+  const session = await nextAuth.auth();
+  return session?.user?.twoFactorSetup ? session.user.id : null;
 }

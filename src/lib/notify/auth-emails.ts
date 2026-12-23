@@ -58,7 +58,7 @@ const TWO_FACTOR = {
   on:     ["Two-factor is on", "Two-factor authentication was turned on for your FRC Manager account. You'll be asked for a code from your authenticator app when you sign in."],
   off:    ["Two-factor is off", "Two-factor authentication was turned off for your FRC Manager account."],
   backup: ["A backup code was used", "One of your backup codes was used in place of an authenticator app code on your FRC Manager account. It won't work again."],
-  reset:  ["Your two-factor was reset", "A Head Mentor or FRC Manager admin turned off two-factor authentication for your account and signed you out everywhere. Sign in again and turn it back on in your Profile."],
+  reset:  ["Your two-factor was reset", "A Head Mentor or FRC Manager admin turned off two-factor authentication for your account and signed you out everywhere. Sign in again and turn it back on in your Profile. Mentors have 5 days to do that (more if their first deadline is later)."],
 } as const;
 
 /** Tell them their two-factor changed, in case it wasn't them */
@@ -75,6 +75,27 @@ export async function sendTwoFactorEmail(userId: string, what: keyof typeof TWO_
     html: layout(firstName(user.name), intro, "Open your profile", url, footer),
   });
   if (!res.sent) console.warn(`[email] Two-factor notice not sent (user ${userId}): ${res.error}`);
+  return res.sent;
+}
+
+/** Mentors: two-factor is due in `days` days, or (0) the time is up */
+export async function sendTwoFactorDueEmail(userId: string, days: number): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+  if (!user || user.email.endsWith(".invalid")) return false;
+  const left = `${days} day${days === 1 ? "" : "s"}`;
+  const subject = days > 0 ? `Set up two-factor within ${left}` : "Set up two-factor to keep using your account";
+  const intro = days > 0
+    ? `Mentors now need two-factor authentication on FRC Manager, to protect students' information. You have ${left} to turn it on. After that, you can't use the app until you do. It takes about 3 minutes, and this guide shows each step.`
+    : "Mentors need two-factor authentication on FRC Manager, to protect students' information, and your time to set it up has run out. Next time you sign in you'll be asked to set it up before anything else. It takes about 3 minutes, and this guide shows each step.";
+  const url = `${appUrl()}/two-factor-guide`;
+  const footer = "Don't have your phone? Another Head Mentor on your team, or an FRC Manager admin, can give you 5 more days.";
+  const res = await sendEmail({
+    to: user.email,
+    subject: `${subject} — FRC Manager`,
+    text: `Hi ${firstName(user.name)},\n\n${intro}\n\n${url}\n\n${footer}`,
+    html: layout(firstName(user.name), intro, "Show me how", url, footer),
+  });
+  if (!res.sent) console.warn(`[email] Two-factor reminder not sent (user ${userId}): ${res.error}`);
   return res.sent;
 }
 

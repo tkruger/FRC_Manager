@@ -30,4 +30,5 @@ export const NOTIFICATION_ICONS: Record<string, string> = {
   VOLUNTEER_SHIFT:         "🙋",
   VOLUNTEER_COVERAGE:      "🧑‍🤝‍🧑",
   EXPENSE_CLAIM:           "🧾",
+  TWO_FACTOR:              "🔐",
 };
