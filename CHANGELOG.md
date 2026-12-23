@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.29.0 — 2026-12-22
+
 - **Two-factor authentication** (optional, in Profile): a code from an authenticator app when signing in, with a password, Google or Discord. Trust a device for 30 days, ten one-time backup codes, and an email when it's turned on, off or reset, or a backup code is used. Head Mentors can reset it for a member who lost their phone (Team members), and super admins for anyone (Team approvals). With it on, Download team data asks for a fresh code
 
 ## 1.28.0 — 2026-12-22

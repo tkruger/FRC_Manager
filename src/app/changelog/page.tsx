@@ -12,6 +12,13 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.29", date: "December 2026", title: "Two-factor authentication",
+    items: [
+      <>Protect your account with a <b>code from an authenticator app</b> when you sign in, whether with a password, Google or Discord. It&apos;s optional: turn it on in your Profile, and save the backup codes it gives you.</>,
+      <>You can skip the code for 30 days on a device you trust. Lost your phone and your backup codes? A Head Mentor can reset it for you in Team members.</>,
+    ],
+  },
+  {
     version: "1.28", date: "December 2026", title: "Getting started for new teams",
     items: [
       <>Head Mentors of a new team get a <b>Getting started</b> checklist: what to set up, in the order that works — your season first — with why each step matters. Steps tick themselves off, and Home shows what&apos;s next until you&apos;re done or dismiss it.</>,
