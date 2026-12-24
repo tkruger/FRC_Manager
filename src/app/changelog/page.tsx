@@ -12,6 +12,16 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.30", date: "December 2026", title: "Two-factor for mentors",
+    items: [
+      <><b>Mentors and Head Mentors now need two-factor authentication</b>, to protect students&apos; information. You have 45 days to turn it on, with reminders until you do. After that, the app only opens the page to set it up. The <Link href="/two-factor-guide">step-by-step guide</Link> has pictures and takes about 3 minutes.</>,
+      <>Need longer, or lost your phone? Another Head Mentor on your team can give you 5 more days or reset it, in Team members.</>,
+      <>Team Leadership, Volunteer Coordinators and Integration Admins are reminded weekly to turn it on too. For everyone else it stays optional.</>,
+      <><b>Import a task template</b>: Import CSV on the Templates page makes a new template from a file, including one from another team.</>,
+      <>Signing in, registering and setting up two-factor now scroll properly in the app on your home screen.</>,
+    ],
+  },
+  {
     version: "1.29", date: "December 2026", title: "Two-factor authentication",
     items: [
       <>Protect your account with a <b>code from an authenticator app</b> when you sign in, whether with a password, Google or Discord. It&apos;s optional: turn it on in your Profile, and save the backup codes it gives you.</>,
