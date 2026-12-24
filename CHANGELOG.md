@@ -5,6 +5,7 @@
 - **Two-factor is now required for mentors**: Mentors and Head Mentors have 45 days to turn it on, with a daily reminder, a strip at the top of the app and a few emails. After that they can only open the page to set it up. Another Head Mentor, or a super admin, can give 5 more days (Team members, Team approvals). Super admins must set it up right away. Team Leadership, Volunteer Coordinators and Integration Admins, who can see everyone on the team, are reminded every week
 - Head Mentors can reset two-factor for another Head Mentor on their team, and a reset also clears the wait after too many wrong codes
 - **Two-factor guide** (`/two-factor-guide`, no sign-in needed): setting it up with Google Authenticator, step by step with pictures
+- Fixed: in the home-screen app, sign-in pages taller than the screen (setting up two-factor, registering, invites) couldn't be scrolled. The two-factor key also has a Copy button now
 
 ## 1.29.0 — 2026-12-22
 

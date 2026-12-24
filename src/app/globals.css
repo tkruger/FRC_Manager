@@ -222,7 +222,7 @@ html.standalone #app-shell > main {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
-/* Pages outside the app shell (Terms, Privacy, What's new) scroll the same way */
+/* Pages outside the app shell (sign-in, Terms, Privacy, What's new…) scroll the same way: every one needs this class */
 html.standalone .page-scroll {
   position: fixed;
   inset: 0;

@@ -5,8 +5,10 @@ import { AboutPromo, AboutBanner } from "@/components/auth/AboutPromo";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-(--color-surface) px-4 py-12">
-      <div className="w-full max-w-md lg:max-w-5xl lg:grid lg:grid-cols-[28rem_minmax(0,1fr)] lg:gap-14 lg:items-center">
+    // page-scroll: in the home-screen app the window itself doesn't scroll. Centered with my-auto, not
+    // items-center, which would put the top of a tall page out of reach.
+    <div className="page-scroll relative min-h-screen flex justify-center bg-(--color-surface) px-4 py-12">
+      <div className="my-auto w-full max-w-md lg:max-w-5xl lg:grid lg:grid-cols-[28rem_minmax(0,1fr)] lg:gap-14 lg:items-center">
       <div className="w-full max-w-md mx-auto">
         {/* Logo / wordmark */}
         <div className="text-center mb-8">

@@ -109,6 +109,10 @@ export function TwoFactor({ on, backupLeft, hasPassword, onDone }: { on: boolean
             On this phone? <a href={step.uri} className="font-medium text-(--color-secondary) hover:underline">Open it in your authenticator app</a>, or type this key into it:
             <code className="mt-1 block break-words text-sm text-(--color-text-primary)">{step.key}</code>
           </p>
+          <Button type="button" size="sm" variant="outline" onClick={() => {
+            navigator.clipboard.writeText(step.key.replaceAll(" ", ""))
+              .then(() => toast.success("Key copied"), () => toast.error("Couldn't copy. Select it instead."));
+          }}>Copy key</Button>
           <p className="text-sm text-(--color-text-primary)"><b>2.</b> Type the 6-digit code it shows.</p>
           {codeForm("Code", "Turn on")}
         </div>

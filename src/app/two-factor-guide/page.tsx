@@ -51,7 +51,7 @@ export default function TwoFactorGuidePage() {
         </p>
         <Shot src="1-turn-on" w={1248} h={318} alt="The Two-factor authentication box in Profile, marked Off, with a Turn on button" />
         <p>You&apos;ll see a square QR code.</p>
-        <Shot src="2-scan" w={1248} h={1217} alt="The setup screen: a QR code, a key to type instead, and a box for the 6-digit code" caption="The QR code and key are covered here. Scan the one on your own screen." />
+        <Shot src="2-scan" w={1248} h={1353} alt="The setup screen: a QR code, a key to type instead, and a box for the 6-digit code" caption="The QR code and key are covered here. Scan the one on your own screen." />
       </Step>
 
       <Step n={3} title="Scan the QR code with your phone">
@@ -79,7 +79,7 @@ export default function TwoFactorGuidePage() {
         </div>
         <p className="text-small text-(--color-text-secondary)">These three are drawings. The real app may look a little different.</p>
         <p>
-          <b>On one phone:</b> you can&apos;t scan your own screen. Tap <b>Open it in your authenticator app</b> under the QR code. If nothing opens, copy the key, and in
+          <b>On one phone:</b> you can&apos;t scan your own screen. Tap <b>Open it in your authenticator app</b> under the QR code. If nothing opens, tap <b>Copy key</b>, and in
           Google Authenticator tap <b>+</b> → <b>Enter a setup key</b>. Name it FRC Manager, paste the key, and leave the type on <b>Time based</b>.
         </p>
       </Step>

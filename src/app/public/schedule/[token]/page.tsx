@@ -35,7 +35,7 @@ export default async function PublicSchedulePage({ params }: { params: Promise<{
   }));
 
   return (
-    <div className="min-h-screen bg-(--color-surface)">
+    <div className="page-scroll min-h-screen bg-(--color-surface)">
       {/* Header */}
       <header className="border-b border-(--color-border) py-6 px-4 sm:px-8">
         <div className="max-w-3xl mx-auto">
