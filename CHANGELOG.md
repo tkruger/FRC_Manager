@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.31.0 — 2026-12-24
+
 - **Super admins without a team**: in Team approvals, adding a super admin whose email has no account yet offers to invite them. They get a one-time link (7 days), make an account that isn't on any team, and set up two-factor. They can approve teams, see team statistics and manage super admins, and have no team's pages or data
 
 ## 1.30.0 — 2026-12-24

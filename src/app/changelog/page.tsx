@@ -12,6 +12,12 @@ type Release = { version: string; date: string; title: string; items: React.Reac
 
 const RELEASES: Release[] = [
   {
+    version: "1.31", date: "December 2026", title: "Admins without a team",
+    items: [
+      <>FRC Manager&apos;s own admins can now have an account that <b>isn&apos;t on any team</b>. They approve new teams and help with two-factor, and can&apos;t open any team&apos;s pages. Nothing changes for your team.</>,
+    ],
+  },
+  {
     version: "1.30", date: "December 2026", title: "Two-factor for mentors",
     items: [
       <><b>Mentors and Head Mentors now need two-factor authentication</b>, to protect students&apos; information. You have 45 days to turn it on, with reminders until you do. After that, the app only opens the page to set it up. The <Link href="/two-factor-guide">step-by-step guide</Link> has pictures and takes about 3 minutes.</>,
