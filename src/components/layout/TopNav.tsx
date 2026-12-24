@@ -14,7 +14,7 @@ import { hiddenForViewOnly, isViewOnly } from "@/lib/access/read-only";
 import { audienceOf, MOBILE_TABS_BY_AUDIENCE } from "@/lib/audience";
 import { FeedbackLink } from "@/components/feedback/Feedback";
 import { startTour } from "@/components/tour/AppTour";
-import { Compass, House, Luggage, Download, Megaphone } from "lucide-react";
+import { BarChart3, CircleHelp, ShieldCheck, Compass, House, Luggage, Download, Megaphone } from "lucide-react";
 
 const MODULE_TABS = [
   { label: "Home",        href: "/dashboard",   icon: HomeIcon,        exact: true },
@@ -55,6 +55,13 @@ const MOBILE_ITEMS = [
 // If one of an audience's tabs isn't available to someone, the next of these fills in
 const MOBILE_TAB_FALLBACK = ["/tasks", "/calendar", "/competitions", "/tools", "/safety", "/dashboard"];
 
+// A super admin who isn't on a team: only what isn't a team's
+const ADMIN_ITEMS = [
+  { label: "Team approvals", href: "/settings/admin",       icon: ShieldCheck, exact: true },
+  { label: "Statistics",     href: "/settings/admin/stats", icon: BarChart3,   exact: false },
+  { label: "Help",           href: "/help",                 icon: CircleHelp,  exact: false },
+];
+
 interface Props {
   session: Session | null;
   pendingMemberCount?: number;
@@ -80,8 +87,10 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
   const navShown          = (href: string) => (href !== "/volunteers" || showVolunteers) && !(viewOnly && hiddenForViewOnly(href));
   // Phone bottom bar: four tabs for this person, everything else under More
   const tabHrefs = [...new Set([...MOBILE_TABS_BY_AUDIENCE[audienceOf(roles)], ...MOBILE_TAB_FALLBACK])].filter(navShown).slice(0, 4);
-  const MOBILE_TABS = tabHrefs.map((h) => MOBILE_ITEMS.find((i) => i.href === h)!);
-  const MOBILE_MORE = MOBILE_ITEMS.filter((i) => navShown(i.href) && !tabHrefs.includes(i.href));
+  const noTeam = isSuperAdmin && !session?.user?.teamId;
+  const TABS = noTeam ? ADMIN_ITEMS : MODULE_TABS.filter((t) => navShown(t.href));
+  const MOBILE_TABS = noTeam ? ADMIN_ITEMS : tabHrefs.map((h) => MOBILE_ITEMS.find((i) => i.href === h)!);
+  const MOBILE_MORE = noTeam ? [] : MOBILE_ITEMS.filter((i) => navShown(i.href) && !tabHrefs.includes(i.href));
   const canBroadcast      = roles.includes("HEAD_MENTOR");
   const canManageTemplates = roles.some((r) => ["HEAD_MENTOR", "BUILD_LEAD"].includes(r));
   // Same people as the Audit log page (AUDIT_ROLES in lib/packing)
@@ -118,7 +127,7 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
 
           {/* Center: module tabs — always perfectly centered */}
           <nav className="flex items-center" aria-label="Modules" data-tour="top-tabs">
-            {MODULE_TABS.filter((t) => navShown(t.href)).map(({ label, href, exact, icon: Icon }) => {
+            {TABS.map(({ label, href, exact, icon: Icon }) => {
               const isDashboard = href === "/dashboard" && pathname === "/dashboard";
               const isActive = isDashboard || (!exact && pathname.startsWith(href)) || (exact && pathname === href);
               return (
@@ -157,18 +166,18 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
             {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
           </button>
 
-          <Link
+          {!noTeam && <Link
             href="/calendar"
             className="h-8 w-8 rounded-md flex items-center justify-center text-(--color-text-secondary) hover:bg-(--color-surface-overlay) transition-colors"
             aria-label="Meeting calendar"
           >
             <CalendarIcon className="w-4 h-4" />
-          </Link>
+          </Link>}
 
           {/* Notifications dropdown */}
           <NotificationsDropdown unreadCount={unreadNotificationCount} />
 
-          {session?.user && <UserMenu user={session.user} canManageTeam={canManageTeam} canManageDiscord={canManageDiscord} canManageEmail={canManageEmail} canManageTemplates={canManageTemplates} isSuperAdmin={isSuperAdmin} canBroadcast={canBroadcast} canSeeAudit={canSeeAudit} pendingMemberCount={pendingMemberCount} />}
+          {session?.user && <UserMenu user={session.user} canManageTeam={canManageTeam} canManageDiscord={canManageDiscord} canManageEmail={canManageEmail} canManageTemplates={canManageTemplates} isSuperAdmin={isSuperAdmin} noTeam={noTeam} canBroadcast={canBroadcast} canSeeAudit={canSeeAudit} pendingMemberCount={pendingMemberCount} />}
         </div>
         </div>
 
@@ -186,15 +195,15 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
             <button onClick={toggle} aria-label="Toggle light/dark mode" className="flex h-9 w-9 shrink-0 rounded-md items-center justify-center text-(--color-text-secondary) hover:bg-(--color-surface-overlay) transition-colors">
               {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
             </button>
-            <Link
+            {!noTeam && <Link
               href="/calendar"
               className="flex h-9 w-9 shrink-0 rounded-md items-center justify-center text-(--color-text-secondary) hover:bg-(--color-surface-overlay) transition-colors"
               aria-label="Meeting calendar"
             >
               <CalendarIcon className="w-4 h-4" />
-            </Link>
+            </Link>}
             <NotificationsDropdown unreadCount={unreadNotificationCount} />
-            {session?.user && <UserMenu user={session.user} canManageTeam={canManageTeam} canManageDiscord={canManageDiscord} canManageEmail={canManageEmail} canManageTemplates={canManageTemplates} isSuperAdmin={isSuperAdmin} canBroadcast={canBroadcast} canSeeAudit={canSeeAudit} />}
+            {session?.user && <UserMenu user={session.user} canManageTeam={canManageTeam} canManageDiscord={canManageDiscord} canManageEmail={canManageEmail} canManageTemplates={canManageTemplates} isSuperAdmin={isSuperAdmin} noTeam={noTeam} canBroadcast={canBroadcast} canSeeAudit={canSeeAudit} />}
           </div>
         </div>
       </header>
@@ -271,7 +280,7 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
           <div className="flex items-stretch h-14">
             {MOBILE_TABS.map(({ label, href, icon: Icon }) => {
               // The most specific item wins (Expenses under More, not the Budget tab, on /budget/claims)
-              const active = href === "/dashboard" ? pathname === href
+              const active = href === "/dashboard" || href === "/settings/admin" ? pathname === href
                 : pathname.startsWith(href) && !MOBILE_ITEMS.some((o) => o.href.length > href.length && o.href.startsWith(href) && pathname.startsWith(o.href));
               return (
                 <Link
@@ -292,7 +301,7 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
             })}
 
             {/* More button */}
-            <button
+            {MOBILE_MORE.length > 0 && <button
               data-tour="more"
               onClick={() => setMoreOpen((o) => !o)}
               className={cn(
@@ -303,7 +312,7 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
             >
               <MoreIcon className={cn("w-5 h-5", moreOpen && "text-(--color-primary)")} />
               More
-            </button>
+            </button>}
           </div>
         </nav>
       </>
@@ -312,13 +321,14 @@ export function TopNav({ session, pendingMemberCount = 0, unreadNotificationCoun
   );
 }
 
-function UserMenu({ user, canManageTeam, canManageDiscord, canManageEmail = false, canManageTemplates, isSuperAdmin = false, canBroadcast = false, canSeeAudit = false, pendingMemberCount = 0 }: {
+function UserMenu({ user, canManageTeam, canManageDiscord, canManageEmail = false, canManageTemplates, isSuperAdmin = false, noTeam = false, canBroadcast = false, canSeeAudit = false, pendingMemberCount = 0 }: {
   canManageEmail?:    boolean;
   canSeeAudit?:       boolean;
   user: { name?: string | null; email?: string | null };
   canManageTeam:      boolean;
   canManageDiscord:   boolean;
   isSuperAdmin?:      boolean;
+  noTeam?:            boolean;
   canBroadcast?:      boolean;
   canManageTemplates: boolean;
   pendingMemberCount?: number;
@@ -397,11 +407,11 @@ function UserMenu({ user, canManageTeam, canManageDiscord, canManageEmail = fals
             </svg>
             Help &amp; guide
           </Link>
-          <button type="button" onClick={() => { setOpen(false); startTour(); }}
+          {!noTeam && <button type="button" onClick={() => { setOpen(false); startTour(); }}
             className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-(--color-text-primary) hover:bg-(--color-surface-overlay) transition-colors">
             <Compass className="w-4 h-4 text-(--color-text-secondary)" aria-hidden strokeWidth={1.75} />
             Take the tour
-          </button>
+          </button>}
           <FeedbackLink onOpen={() => setOpen(false)}
             className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-(--color-text-primary) hover:bg-(--color-surface-overlay) transition-colors">
             <svg className="w-4 h-4 text-(--color-text-secondary)" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden>

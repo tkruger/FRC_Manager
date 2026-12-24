@@ -10,6 +10,7 @@ import { TeamRequestEmailButton } from "./TeamRequestEmailButton";
 import { TeamRequestEmailSettings } from "./TeamRequestEmailSettings";
 import { DEFAULT_TEAM_REQUEST_EMAIL, TEAM_REQUEST_PLACEHOLDERS, getTeamRequestEmailSettings } from "@/lib/notify/team-request-email";
 import { SuperAdmins } from "./SuperAdmins";
+import { pendingAdminInvites } from "@/lib/admin-invites";
 import { ResetTwoFactor } from "./ResetTwoFactor";
 import { MoreTimeButton } from "@/components/security/MoreTimeButton";
 
@@ -20,7 +21,7 @@ export default async function AdminPage() {
   const me = await prisma.user.findUnique({ where: { id: session.user.id }, select: { isSuperAdmin: true, status: true } });
   if (!me?.isSuperAdmin || me.status !== "ACTIVE") redirect("/dashboard");
 
-  const [pending, reviewed, admins, emailSettings, outOfTime] = await Promise.all([
+  const [pending, reviewed, admins, emailSettings, outOfTime, invites] = await Promise.all([
     prisma.team.findMany({
       where:   { status: "PENDING" },
       orderBy: { createdAt: "asc" },
@@ -50,6 +51,7 @@ export default async function AdminPage() {
       orderBy: { twoFactorDueAt: "desc" },
       select:  { id: true, name: true, email: true, team: { select: { teamNumber: true } } },
     }),
+    pendingAdminInvites(),
   ]);
 
   return (
@@ -173,6 +175,7 @@ export default async function AdminPage() {
       <SuperAdmins
         currentUserId={session.user.id}
         admins={admins.map((a) => ({ id: a.id, name: a.name, email: a.email, teamNumber: a.team?.teamNumber ?? null }))}
+        invites={invites.map((i) => ({ id: i.id, email: i.email, emailSent: i.emailSent, until: formatDate(i.expiresAt) }))}
       />
     </div>
   );

@@ -54,8 +54,8 @@ export default async function ProfilePage() {
 
       {isParent && <ParentProfile linked={me.children.map((c) => c.student)} students={students} parentOf={me.parentOf} />}
 
-      {/* Parents aren't in sub-teams */}
-      {!isViewOnly(roles) && (
+      {/* Parents aren't in sub-teams; nor is a super admin without a team */}
+      {!!session.user.teamId && !isViewOnly(roles) && (
         <section className="card space-y-3">
           <div>
             <h2 className="text-h3 text-(--color-text-primary)">My sub-teams</h2>
@@ -65,7 +65,7 @@ export default async function ProfilePage() {
         </section>
       )}
 
-      <HomeOverdueToggle on={me.homeTeamOverdue} parent={isParent} />
+      {!!session.user.teamId && <HomeOverdueToggle on={me.homeTeamOverdue} parent={isParent} />}
 
       {showVolunteering && <VolunteerProfile phone={me.phone} status={volunteerStatus} />}
 

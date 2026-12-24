@@ -29,6 +29,7 @@ const PUBLIC_PREFIXES = [
   "/public/schedule/", // Public team schedule page
   "/api/cron/",        // Scheduled jobs — authenticated with CRON_SECRET instead
   "/api/webhooks/",    // Each team's TBA / Nexus webhooks — authenticated by its signature or token instead
+  "/admin-invite/",    // The same, for super admins without a team
   "/invite/",          // Invite links — people open them before they have an account
   "/reset-password/",  // Emailed password-reset links
   "/verify-email/",    // Emailed confirmation links

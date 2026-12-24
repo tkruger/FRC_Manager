@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Super admins without a team**: in Team approvals, adding a super admin whose email has no account yet offers to invite them. They get a one-time link (7 days), make an account that isn't on any team, and set up two-factor. They can approve teams, see team statistics and manage super admins, and have no team's pages or data
+
 ## 1.30.0 — 2026-12-24
 
 - **Two-factor is now required for mentors**: Mentors and Head Mentors have 45 days to turn it on, with a daily reminder, a strip at the top of the app and a few emails. After that they can only open the page to set it up. Another Head Mentor, or a super admin, can give 5 more days (Team members, Team approvals). Super admins must set it up right away. Team Leadership, Volunteer Coordinators and Integration Admins, who can see everyone on the team, are reminded every week

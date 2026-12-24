@@ -1,4 +1,5 @@
-﻿import { auth } from "@/lib/auth";
+﻿import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
 import { hiddenForViewOnly, isViewOnly } from "@/lib/access/read-only";
 import { prisma } from "@/lib/prisma";
 import { nextUp } from "@/lib/competition";
@@ -46,6 +47,8 @@ const moduleOrder = {
 
 export default async function DashboardPage() {
   const session = await auth();
+  // A super admin who isn't on a team: Team approvals is their home
+  if (session?.user?.isSuperAdmin && !session.user.teamId) redirect("/settings/admin");
   const viewOnly = isViewOnly(session?.user?.roles);
 
   const activeSeason = session?.user?.teamId

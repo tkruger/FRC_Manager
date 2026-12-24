@@ -28,6 +28,7 @@ model User {
   twoFactorDueAt DateTime?
   /// Platform admin (not a team role): approves new teams and manages other super admins
   isSuperAdmin  Boolean   @default(false)
+  superAdminInvites SuperAdminInvite[]
 
   // Registration
   status        UserStatus @default(PENDING)
@@ -2192,6 +2193,24 @@ model Invite {
   roles       Role[]     @default([TEAM_MEMBER])
 
   @@index([teamId, createdAt])
+}
+
+/// An invite to be a super admin who isn't on any team (lib/admin-invites.ts)
+model SuperAdminInvite {
+  id          String    @id @default(cuid())
+  email       String
+  /// SHA-256 of the link's token
+  tokenHash   String    @unique
+  invitedById String
+  invitedBy   User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  /// Did the email go out (false = the link was shown to the inviter to send themselves)
+  emailSent   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+
+  @@index([email])
 }
 
 enum InviteKind {

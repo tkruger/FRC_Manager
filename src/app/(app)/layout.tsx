@@ -75,6 +75,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     pendingMemberCount = pendingCount;
     unreadNotificationCount = unreadCount;
     activeSeasonName = activeSeason?.name ?? null;
+  } else {
+    // A super admin who isn't on a team
+    unreadNotificationCount = await prisma.notification.count({ where: { userId: session.user.id, read: false } });
   }
 
   return (

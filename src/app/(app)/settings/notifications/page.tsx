@@ -32,6 +32,8 @@ export default async function NotificationSettingsPage() {
   // Platform-admin topics only appear for super admins; volunteer ones for adults and coordinators
   const roles = session.user.roles;
   const shown = (t: TopicDef) =>
+    // Not on a team (some super admins): nothing about one
+    (!!session.user.teamId || !!t.superAdminOnly || t.id === "account") &&
     (!t.superAdminOnly || session.user.isSuperAdmin) &&
     (t.volunteers !== "adults" || isAdult(roles) || canCoordinate(roles)) &&
     (t.volunteers !== "coordinators" || canCoordinate(roles)) &&
@@ -65,7 +67,7 @@ export default async function NotificationSettingsPage() {
         <p className="text-body text-(--color-text-secondary) mt-1">
           Choose what you hear about, and whether it shows up in the app, as a push notification, or both. Volunteer shifts can also come by email.
         </p>
-        {!teamEmail && (
+        {!teamEmail && session.user.teamId && (
           <p className="text-small text-(--color-text-secondary) mt-2">
             Your team hasn&apos;t set up its own email yet, so nothing is emailed for now — the email choices apply once a Head Mentor sets it up.
           </p>
