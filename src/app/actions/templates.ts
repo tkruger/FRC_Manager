@@ -524,23 +524,42 @@ export async function applyStandardTemplateAction(): Promise<ApplyTemplateResult
   })));
 }
 
+type ImportedTask = {
+  name: string;
+  details: string | null;
+  subTeam: string | null;
+  startOffset: number;
+  durationBuildDays: number;
+  priority: string;
+  estimatedHours: number | null;
+  isMilestone: boolean;
+  designReviewRequired: boolean;
+  prerequisiteNames: string[];
+  anchor?: TaskAnchor | null;
+  anchorNumber?: number | null;
+  anchorTaskName?: string | null;
+};
+
+/** A task from a CSV (lib/template-csv.ts), as a template task */
+const importedTask = (t: ImportedTask) => ({
+  name:                 t.name,
+  details:              t.details?.trim().slice(0, 20000) || null,
+  subTeam:              (t.subTeam as SubTeam) || null,
+  startOffset:          t.startOffset,
+  durationBuildDays:    t.durationBuildDays,
+  priority:             t.priority as TaskPriority,
+  estimatedHours:       t.estimatedHours,
+  isMilestone:          t.isMilestone,
+  designReviewRequired: t.designReviewRequired,
+  prerequisiteNames:    t.prerequisiteNames,
+  anchor:               t.anchor && (TASK_ANCHORS as readonly string[]).includes(t.anchor) ? t.anchor : legacyAnchor(t.startOffset),
+  anchorNumber:         t.anchor === "TASK" ? null : t.anchorNumber ?? null,
+  anchorTaskName:       t.anchor === "TASK" ? t.anchorTaskName?.trim().slice(0, 300) || null : null,
+});
+
 export async function importTemplateTasksAction(
   templateId: string,
-  tasks: {
-    name: string;
-    details: string | null;
-    subTeam: string | null;
-    startOffset: number;
-    durationBuildDays: number;
-    priority: string;
-    estimatedHours: number | null;
-    isMilestone: boolean;
-    designReviewRequired: boolean;
-    prerequisiteNames: string[];
-    anchor?: TaskAnchor | null;
-    anchorNumber?: number | null;
-    anchorTaskName?: string | null;
-  }[]
+  tasks: ImportedTask[]
 ): Promise<{ success: boolean; error?: string; count?: number }> {
   plainObjects(tasks);
   plainArgs(templateId);
@@ -553,27 +572,41 @@ export async function importTemplateTasksAction(
   if (!template) return { success: false, error: "Template not found." };
 
   await prisma.templateTask.createMany({
-    data: tasks.map((t) => ({
-      templateId,
-      name:                 t.name,
-      details:              t.details?.trim().slice(0, 20000) || null,
-      subTeam:              (t.subTeam as SubTeam) || null,
-      startOffset:          t.startOffset,
-      durationBuildDays:    t.durationBuildDays,
-      priority:             t.priority as TaskPriority,
-      estimatedHours:       t.estimatedHours,
-      isMilestone:          t.isMilestone,
-      designReviewRequired: t.designReviewRequired,
-      prerequisiteNames:    t.prerequisiteNames,
-      anchor:               t.anchor && (TASK_ANCHORS as readonly string[]).includes(t.anchor) ? t.anchor : legacyAnchor(t.startOffset),
-      anchorNumber:         t.anchor === "TASK" ? null : t.anchorNumber ?? null,
-      anchorTaskName:       t.anchor === "TASK" ? t.anchorTaskName?.trim().slice(0, 300) || null : null,
-    })),
+    data: tasks.map((t) => ({ templateId, ...importedTask(t) })),
   });
 
   revalidatePath(`/tasks/templates/${templateId}`);
   revalidatePath("/tasks/templates");
   return { success: true, count: tasks.length };
+}
+
+/** A new template made from a CSV file */
+export async function importNewTemplateAction(
+  input: { name: string; description: string },
+  tasks: ImportedTask[]
+): Promise<{ success: true; id: string } | { success: false; error: string }> {
+  plainArgs(input?.name, input?.description);
+  if (Array.isArray(tasks) && tasks.length > 1000) return { success: false, error: "That file has more than 1,000 tasks. Split it into smaller templates." };
+  plainObjects(tasks);
+  let session;
+  try { session = await requireMentor(); } catch (e) { return { success: false, error: userMessage(e) }; }
+
+  const name = String(input.name ?? "").trim().slice(0, 200);
+  if (!name) return { success: false, error: "Template name is required." };
+  if (!tasks.length) return { success: false, error: "No tasks to import." };
+
+  // Template and tasks together, so a bad file never leaves an empty template behind
+  const template = await prisma.seasonTemplate.create({
+    data: {
+      name,
+      description: String(input.description ?? "").trim().slice(0, 2000) || null,
+      createdById: session.user.id,
+      tasks: { createMany: { data: tasks.map(importedTask) } },
+    },
+  });
+
+  revalidatePath("/tasks/templates");
+  return { success: true, id: template.id };
 }
 
 export async function clearAllTasksAction(): Promise<{ success: boolean; error?: string }> {

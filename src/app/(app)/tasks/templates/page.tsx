@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApplyTemplateButton } from "./ApplyTemplateButton";
 import { NewTemplateDialog } from "./NewTemplateDialog";
+import { ImportTemplateDialog } from "./ImportTemplateDialog";
 import { SaveSeasonDialog } from "./SaveSeasonDialog";
 import { DeleteTemplateButton } from "./DeleteTemplateButton";
 import { ApplyCustomTemplateButton } from "./ApplyCustomTemplateButton";
@@ -65,11 +66,13 @@ export default async function TemplatesPage() {
         subtitle="Apply a task template to instantly populate your build season schedule."
         items={[
           isMentor && activeSeason && taskCount > 0 && { kind: "action", place: "secondary", label: "Save season as template", action: "templates:save-season" },
+          isMentor && { kind: "action", place: "secondary", label: "Import CSV", action: "templates:import" },
           { kind: "download", place: "menu", icon: "download", label: "Download blank CSV", href: "/api/templates/empty" },
           isMentor && { kind: "action", place: "primary", label: "+ New template", action: "templates:new" },
         ]}
         actions={isMentor && <>
           {activeSeason && taskCount > 0 && <SaveSeasonDialog action="templates:save-season" />}
+          <ImportTemplateDialog action="templates:import" />
           <NewTemplateDialog action="templates:new" />
         </>}
       />

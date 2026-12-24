@@ -6,6 +6,7 @@
 - Head Mentors can reset two-factor for another Head Mentor on their team, and a reset also clears the wait after too many wrong codes
 - **Two-factor guide** (`/two-factor-guide`, no sign-in needed): setting it up with Google Authenticator, step by step with pictures
 - Fixed: in the home-screen app, sign-in pages taller than the screen (setting up two-factor, registering, invites) couldn't be scrolled. The two-factor key also has a Copy button now
+- **Import CSV on the templates page** makes a new template from a CSV file: choose the file, check the preview, name it. Before, a CSV could only add tasks to a template you'd already made
 
 ## 1.29.0 — 2026-12-22
 

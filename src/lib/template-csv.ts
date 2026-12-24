@@ -117,7 +117,8 @@ const VALID_SUBTEAMS = new Set([
 const VALID_PRIORITIES = new Set(["CRITICAL","HIGH","MEDIUM","LOW"]);
 
 
-export function parseCSV(content: string): ParseResult {
+/** `newTemplate`: the file is the whole template, not an addition to one */
+export function parseCSV(content: string, { newTemplate = false } = {}): ParseResult {
   // Skip blank rows and # notes
   const lines = parseCsvRows(content).filter((r) => r.some((c) => c.trim()) && !r[0].trim().startsWith("#"));
   if (lines.length < 2) return { tasks: [], errors: ["CSV must have a header row and at least one task row."] };
@@ -193,7 +194,7 @@ export function parseCSV(content: string): ParseResult {
   const names = new Set(tasks.map((t) => t.name.trim().toLowerCase()));
   for (const t of tasks) {
     if (t.anchorTaskName && !names.has(t.anchorTaskName.trim().toLowerCase())) {
-      errors.push(`“${t.name}” counts from “${t.anchorTaskName}”, which isn't in the file — it needs to be in the template already.`);
+      errors.push(`“${t.name}” counts from “${t.anchorTaskName}”, which isn't in the file${newTemplate ? ". Add that task, or change this one's timing after importing" : " — it needs to be in the template already"}.`);
     }
   }
 
